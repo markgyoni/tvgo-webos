@@ -274,14 +274,14 @@ async function extras(b) {
     await p.shot('settings-playback');
     // The app's colour: a preset, and the viewer's own.
     const accent = `document.documentElement.style.getPropertyValue('--accent')`, pressed = (name) => p.run(`{ const b = [...document.querySelectorAll('.settings button')].find((x) => x.textContent === '${name}'); b.focus(); b.click(); }`);
-    await part('Appearance', 'Sunset'); await pressed('Telekom'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);
+    await part('Appearance', 'Sunset'); await pressed('Ocean'); await p.until('blue', `${accent} === '#3db8f5'`); await pressed('Telekom'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);
     await p.shot('settings-telekom');
     await pressed('Black'); await p.until('black', `document.documentElement.dataset.theme === 'black'`);
     await pressed('Custom'); await p.until('the sliders', `document.querySelectorAll('.slider').length === 3`);
     await p.run(`document.querySelector('.slider').focus()`);
     const before = await p.run(accent);
-    for (let i = 0; i < 24; i++) await p.key('right');
-    await p.until('another colour', `${focus('.slider')} && ${accent} !== '${before}' && localStorage.getItem('custom').split(',')[0] === '135'`);
+    for (let i = 0; i < 24; i++) await p.key('right'); // past the end of the hues, and on from their beginning
+    await p.until('another colour', `${focus('.slider')} && ${accent} !== '${before}' && localStorage.getItem('custom').split(',')[0] === '89'`);
     await p.shot('settings-custom');
     await pressed('Sunset'); await pressed('Dark'); await p.until('the sliders to go', `!document.querySelector('.slider') && ${accent} === '#ff7a4d'`);
     await part('Parental lock', '12+');

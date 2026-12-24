@@ -47,7 +47,7 @@ export const texts = { hu, en };
 const STYLE = `:root{--bg:#fff;--fg:#1b1a1f;--field:#f3f1f4;--bad:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#131217;--fg:#f4f2f5;--field:#25232b;--bad:#ff8a80}}
 body{font:17px/1.5 system-ui,sans-serif;max-width:34em;margin:1.5em auto;padding:0 1em;background:var(--bg);color:var(--fg)}
-a.b,button{display:block;box-sizing:border-box;width:100%;padding:.9em;border:0;border-radius:.6em;background:#ff7a4d;color:#1b0f0a;font:inherit;font-weight:600;text-align:center;text-decoration:none}
+a.b,button{display:block;box-sizing:border-box;width:100%;padding:.9em;border:0;border-radius:.6em;background:#e20074;color:#fff;font:inherit;font-weight:600;text-align:center;text-decoration:none}
 textarea,input{box-sizing:border-box;width:100%;font:inherit;padding:.6em;margin:.3em 0 1em;background:var(--field);color:var(--fg);border:1px solid #8886;border-radius:.6em}
 textarea{height:7em}li{margin:1em 0}.e{color:var(--bad)}`;
 

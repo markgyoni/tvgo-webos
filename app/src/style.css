@@ -1,11 +1,11 @@
 /* Written for Chromium 79: no flex gap, inset, aspect-ratio, :is() or :focus-visible. LG's minimum is 20 px text and 75 px buttons. */
 :root {
-  --accent: #ff7a4d;
-  --on-accent: #1b0f0a;
-  --on-accent-track: rgba(27, 15, 10, .3);
-  --video-mark: #ff9a75;
-  --glow: rgba(255, 122, 77, .16);
-  --chosen: rgba(255, 122, 77, .18);
+  --accent: #e20074;
+  --on-accent: #fff;
+  --on-accent-track: rgba(255, 255, 255, .3);
+  --video-mark: #ff4da6;
+  --glow: rgba(226, 0, 116, .16);
+  --chosen: rgba(226, 0, 116, .18);
   --video-panel: rgba(19, 18, 23, .92);
   --video-text: #f4f2f5;
   --bad: #8f1d1d;

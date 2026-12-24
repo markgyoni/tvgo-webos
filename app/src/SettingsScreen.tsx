@@ -53,7 +53,7 @@ function Look() {
   return <>
     <Choice title="theme" value={theme()} options={[['dark', () => t('dark')], ['black', () => t('black')], ['light', () => t('light')]]} choose={setTheme} />
     <Choice title="accent" wrap value={accent()} choose={setAccent} options={[
-      ['sunset', colour(PRESETS.sunset, 'sunset')], ['telekom', colour(PRESETS.telekom, 'telekom')], ['ocean', colour(PRESETS.ocean, 'ocean')],
+      ['telekom', colour(PRESETS.telekom, 'telekom')], ['sunset', colour(PRESETS.sunset, 'sunset')], ['ocean', colour(PRESETS.ocean, 'ocean')],
       ['custom', () => <><span class="swatch" style={{ background: hexOf(custom()) }} />{t('custom')}</>]]} />
     <Show when={accent() === 'custom'}>
       <Slider name="hue" of="h" from={0} to={359} step={5} />

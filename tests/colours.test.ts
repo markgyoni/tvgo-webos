@@ -26,5 +26,5 @@ test('every colour that can be chosen can be read, and stands out in focus', () 
 
 test('a saved colour that makes no sense is left out', () => {
   expect(savedColour('200,50,50')).toEqual({ h: 200, s: 50, l: 50 });
-  for (const bad of [null, '', '1,2', '400,50,50', '200,50,99', 'a,b,c']) expect(savedColour(bad)).toEqual(hslOf(PRESETS.sunset));
+  for (const bad of [null, '', '1,2', '400,50,50', '200,50,99', 'a,b,c']) expect(savedColour(bad)).toEqual(hslOf(PRESETS.telekom));
 });

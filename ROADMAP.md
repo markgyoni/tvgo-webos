@@ -109,7 +109,7 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
   - Tried on 15 recordings: 5 or 6 breaks of 3 to 11 minutes in films, none on M1 and Duna World, and none on Cartoon Network, which cuts too often to tell. More hours to compare with find more: the first breaks come after about 20 s on the G1, and get better for a minute.
   - [ ] Whether the breaks begin and end in the right place, by the owner: the picture is blank in screenshots.
 - [x] Settings in six parts, three backgrounds (dark, black, light), three colours and one of your own, a clock in the menu, and how long the channel's name shows. The app's logo and name are in the menu.
-- [ ] A more special logo: the owner chooses from five ideas. `assets/icon.svg` is the only place to change, then `pnpm icons`.
+- [x] A logo of its own: a TV that winks with a play sign, as the front one of webOS's leaning cards, in Telekom magenta (also the app's first colour now). The first drawing, a TV with antennas, was too close to Bilibili and TiVo. `assets/icon.svg` is the only place to change it, then `pnpm icons`.
 
 **Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
 - [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.
