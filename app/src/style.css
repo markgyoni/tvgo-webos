@@ -103,6 +103,10 @@ button:focus .bar span { background: var(--on-accent); }
 .card .choices button { background: var(--page); }
 .card .choices button:focus { background: var(--accent); }
 
+.wide { width: 1060px; }
+.wide .row .when { flex: none; margin-left: 24px; font-size: 26px; color: var(--quiet); }
+.wide .row:focus .when { color: var(--on-accent); }
+
 .settings { padding: 48px 56px; }
 .settings h1 { font-size: 48px; }
 .settings h2 { margin: 48px 0 16px; font-size: 32px; color: var(--quiet); }
@@ -134,12 +138,22 @@ button:focus .bar span { background: var(--on-accent); }
 .onair .bar { position: absolute; left: 0; right: 0; bottom: 0; }
 .radio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; color: var(--video-text); font-size: 56px; }
 .radio img { height: 240px; max-width: 640px; margin-bottom: 40px; object-fit: contain; }
+.controls .onair .bar { display: none; }
+.seek { display: flex; align-items: center; width: 100%; height: 76px; margin-top: 8px; padding: 0 20px; border-radius: 16px; font-size: 28px; }
+.seek .time { flex: none; min-width: 110px; }
+.seek .time:last-child { text-align: right; opacity: .75; }
+.seek .line { position: relative; flex: 1; height: 10px; border-radius: 5px; background: rgba(128, 122, 138, .35); }
+.seek .playable, .seek .done { position: absolute; top: 0; height: 100%; border-radius: 5px; background: rgba(200, 195, 208, .45); }
+.seek .done { left: 0; background: var(--accent); }
+.seek .knob { position: absolute; top: -9px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--video-text); }
+.seek:focus .done { background: var(--on-accent); }
+.seek:focus .knob { background: var(--on-accent); }
 .buttons { display: flex; margin: 24px -8px 0; }
-.buttons button { min-width: 200px; max-width: 400px; height: 104px; margin: 0 8px; padding: 0 28px; border-radius: 16px; background: #312e3a; }
+.buttons button { flex: 0 1 auto; min-width: 150px; max-width: 400px; height: 104px; margin: 0 8px; padding: 0 28px; border-radius: 16px; background: #312e3a; }
 .buttons button:focus { background: var(--accent); }
 .buttons span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .buttons .value { font-size: 26px; opacity: .8; }
-.choicelist { position: absolute; right: 80px; bottom: 410px; width: 560px; padding: 28px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
+.choicelist { position: absolute; right: 80px; bottom: 480px; width: 560px; padding: 28px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
 .choicelist h2 { margin: 0 24px 16px; font-size: 32px; opacity: .75; }
 .choicelist .scroll { max-height: 560px; overflow: hidden; }
 .choicelist button { display: block; width: 100%; height: 80px; padding: 0 24px; border-radius: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.dash.js';
-import type { Channel } from '../../shared/api';
+import type { Channel, Programme } from '../../shared/api';
 import { api, ApiError, log, SERVICE } from './api';
 import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
@@ -12,24 +12,33 @@ const WIDEVINE = 'com.widevine.alpha';
 /** An audio track or subtitle to choose from. */
 export interface Track { id: string; language: string; description: boolean; channels: number; active: boolean }
 export interface Tracks { audio: Track[]; subtitles: Track[] }
+/** A programme to play instead of what is on, and the time in it to begin at. */
+export interface Replay { programme: Programme; at: number }
+/** What can be played, and where the picture is; as times of the broadcast. */
+export interface Spot { from: number; to: number; at: number }
 export interface Player {
   /** Resolves to the picture size, or null when another start or a stop overtook this one. */
-  start(channel: Channel): Promise<string | null>;
+  start(channel: Channel, replay: Replay | null): Promise<string | null>;
   stop(): void;
   /** Picture size now, such as 1920×1080. */
   size(): string;
   /** When this stream has to be opened again, or null. */
   until(): number | null;
+  /** null while nothing plays, or when the stream does not say. */
+  spot(): Spot | null;
+  seek(at: number): void;
+  pause(): void;
+  resume(): void;
   tracks(): Tracks;
   chooseAudio(id: string): void;
   /** null turns subtitles off. */
   chooseSubtitles(id: string | null): void;
 }
-export interface PlayerEvents { failed(p: Problem): void; tracksChanged(): void }
+export interface PlayerEvents { failed(p: Problem): void; tracksChanged(): void; ended(): void }
 
 const API_PROBLEMS: Record<string, [Text, Kind]> = {
   notLoggedIn: ['errorNotLoggedIn', 'final'], loginExpired: ['errorLoginExpired', 'final'], network: ['errorNetwork', 'network'],
-  vpn: ['errorVpn', 'final'], notSubscribed: ['errorNotSubscribed', 'final'], unknownChannel: ['errorUnknownChannel', 'final'],
+  vpn: ['errorVpn', 'final'], notSubscribed: ['errorNotSubscribed', 'final'], unknownChannel: ['errorUnknownChannel', 'final'], notInArchive: ['errorArchive', 'final'],
   licence: ['errorLicence', 'passing'], service: ['errorService', 'passing'],
 };
 
@@ -91,21 +100,33 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
   navigator.requestMediaKeySystemAccess(WIDEVINE, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.64001f"' }] }])
     .then(() => log('Widevine present: ' + navigator.userAgent), (e: Error) => log('NO WIDEVINE: ' + e.message));
 
+  video.addEventListener('ended', () => events.ended());
+
+  let playing: Replay | null = null;
+  /** The time of the broadcast at the stream's zero. */
+  const zero = (): number | null => {
+    if (player.isLive()) return player.getPresentationStartTimeAsDate()?.getTime() ?? null;
+    return playing ? playing.programme.start - player.seekRange().start * 1000 : null;
+  };
+
   let starts = 0, until: number | null = null;
   const refused = new Set<string>(); // channels without Full HD, until the app is opened again
   const size = () => { const v = player.getVariantTracks().find((x) => x.active); return v && v.width ? `${v.width}×${v.height}` : ''; };
-  const load = (manifest: string) => player.load(manifest, null, 'application/dash+xml');
+  // A finished programme is a recording, counted from its beginning; one that is still on is live, and counted by the clock.
+  const load = (manifest: string) => player.load(manifest,
+    !playing ? null : playing.programme.end <= Date.now() ? (playing.at - playing.programme.start) / 1000 : new Date(playing.at), 'application/dash+xml');
   return {
-    async start(channel) {
+    async start(channel, replay) {
       const mine = ++starts, began = Date.now(), overtaken = () => mine !== starts;
       try {
         await player.unload();
         if (overtaken()) return null;
-        const stream = await api.play(channel.id);
+        const stream = await api.play({ id: channel.id, programme: replay ? { start: replay.programme.start, end: replay.programme.end } : undefined });
         if (overtaken()) return null;
         const audio = preferred.audio.get();
         player.configure({ preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })) });
         until = null;
+        playing = replay;
         let full = quality() === 'fullHd' && !refused.has(channel.id) ? stream.fullHd : undefined;
         if (full) {
           try {
@@ -125,7 +146,7 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
         player.selectTextTrack((subtitles && player.getTextTracks().find((x) => x.language === subtitles)) || null);
         await video.play();
         const track = player.getVariantTracks().find((x) => x.active);
-        log(`PLAYING ${channel.name} ${size()} of ${Math.max(0, ...player.getVariantTracks().map((x) => x.height || 0))}p ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
+        log(`PLAYING ${channel.name}${replay ? ' from the archive' : ''} ${size()} of ${Math.max(0, ...player.getVariantTracks().map((x) => x.height || 0))}p ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
         return overtaken() ? null : size();
       } catch (e) {
         if (overtaken() || (e as { code?: unknown }).code === INTERRUPTED) return null;
@@ -139,6 +160,16 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
       api.stop().catch(() => undefined);
     },
     size,
+    spot() {
+      const base = zero(), range = player.seekRange();
+      return base === null || range.end <= range.start ? null : { from: base + range.start * 1000, to: base + range.end * 1000, at: base + video.currentTime * 1000 };
+    },
+    seek(at) {
+      const base = zero(), range = player.seekRange();
+      if (base !== null) video.currentTime = Math.max(range.start, Math.min(range.end, (at - base) / 1000));
+    },
+    pause: () => video.pause(),
+    resume: () => { void video.play().catch(() => undefined); },
     until: () => until,
     tracks() {
       const audio = new Map<string, Track>();

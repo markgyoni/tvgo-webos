@@ -12,8 +12,8 @@ const CONSTS = ['BFF_BASE_URL', 'NATCO_KEY', 'CMS_CONFIGURATION_API_KEY', 'APP_V
 export type Params = Record<string, string>;
 export interface Telekom {
   base: string;
-  /** With a body it is a POST. */
-  bff(path: string, flow: string, step: string, params?: Params, token?: string, account?: Account, body?: unknown): Promise<Answer>;
+  /** With a body it is a POST, unless another method is given. */
+  bff(path: string, flow: string, step: string, params?: Params, token?: string, account?: Account, body?: unknown, method?: string): Promise<Answer>;
 }
 
 export function parse<T>(r: Answer, path: string): T {
@@ -62,7 +62,7 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
 
   return {
     base,
-    async bff(path, flow, step, params, token, account, body) {
+    async bff(path, flow, step, params, token, account, body, method = 'POST') {
       const c = await bootstrap(), tracking = uuid(), at = String(Date.now());
       const h: Record<string, string> = {
         Accept: 'application/json, text/plain, */*', Origin: base, Referer: base + '/',
@@ -84,7 +84,7 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
       const url = c.BFF_BASE_URL + path + '?' + q;
       if (body === undefined) return http.request('GET', url, { headers: h });
       h['Content-Type'] = 'application/json';
-      return http.request('POST', url, { headers: h, body: JSON.stringify(body) });
+      return http.request(method, url, { headers: h, body: JSON.stringify(body) });
     },
   };
 }

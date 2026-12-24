@@ -8,6 +8,9 @@ import { startFake } from './fakeTelekom';
 
 startFake().then((fake) => {
   fake.refuse = process.argv.indexOf('--no-stream') >= 0;
+  // One programme watched in part, for the Continue screen: channel 2, three hours ago.
+  const hour = 3600 * 1000, start = Math.floor(Date.now() / hour) * hour - 3 * hour, at = (t: number) => new Date(t).toISOString().replace('.000', '');
+  fake.bookmarks = [{ id: `1002_${at(start)}_${at(start + hour)}`, bookmark_type: 'Catchup', title: 'Félbehagyott műsor', program_id: 'p', time_seconds: 20, runtime_seconds: 60 }];
   // "down" and "up" on the standard input take Telekom away and bring it back.
   process.stdin.on('data', (d) => { fake.down = /down\s*$/.test(String(d)); });
   const stateFile = path.join(os.tmpdir(), `tvgo-fake-${process.pid}.json`);

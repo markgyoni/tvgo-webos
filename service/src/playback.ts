@@ -1,37 +1,37 @@
 import { URLSearchParams } from 'url';
-import { Stream } from '../../shared/api';
+import { PlayRequest, Stream } from '../../shared/api';
 import { Channels } from './channels';
 import { Http } from './http';
 import { Log } from './log';
 import { Login } from './login';
 import { Session, Store } from './state';
-import { EngineError, HOUR, sha256, uuid } from './util';
+import { EngineError, HOUR, iso, sha256, uuid } from './util';
 
 export const AMP = 'https://ottapp-appgw-amp-a.proda.dtp.tv3cloud.com/';
 const OWNER = 'hu001';
 const PROFILE = { model: 'Desktop', osVersion: '10', vendorName: 'Microsoft', osName: 'HTML5', wvLevel: 'L3' };
 // Telekom's error numbers.
-const VPN = 7027, NOT_SUBSCRIBED = 3097, DEVICE_GONE = 3008;
+const VPN = 7027, NOT_SUBSCRIBED = 3097, DEVICE_GONE = 3008, NOT_IN_ARCHIVE = 2401, NO_LONGER_IN_ARCHIVE = 2425;
 
 // The web client's streams stop at 720p; this device class gets 1080p. It wants a window with real ends.
 const FULL_HD = 'AndroidSTB_wv1', REWIND = 15 * 60 * 1000, HORIZON = 6 * HOUR;
 const DEVICE_CLASS = /(mgr_live_dash_[a-z]+_)[A-Za-z0-9]+_wv\d+/;
 
-/** The Full HD version of a live manifest's address, if it names a device class at all. */
-export function askFullHd(manifest: string, now: number): Stream['fullHd'] {
+/** The Full HD version of a manifest's address, if it names a device class at all. */
+export function askFullHd(manifest: string, now: number, programme?: PlayRequest['programme']): Stream['fullHd'] {
   const at = manifest.indexOf('?'), q = new URLSearchParams(manifest.slice(at + 1)), device = q.get('device') || '';
   if (at < 0 || !DEVICE_CLASS.test(device)) return undefined;
-  const iso = (t: number) => new Date(t).toISOString().replace(/\.\d+/, ''), until = now + HORIZON;
+  const over = !!programme && programme.end <= now, until = now + HORIZON;
   q.set('device', device.replace(DEVICE_CLASS, '$1' + FULL_HD));
-  q.set('start', iso(now - REWIND));
-  q.set('end', iso(until));
-  return { manifest: manifest.slice(0, at + 1) + q.toString().replace(/%3A/g, ':'), until };
+  q.set('start', iso(programme ? programme.start : now - REWIND));
+  q.set('end', iso(over ? programme!.end : until));
+  return { manifest: manifest.slice(0, at + 1) + q.toString().replace(/%3A/g, ':'), until: over ? null : until };
 }
 
 interface Roll { cdns?: { cdn?: { base_uri: string } | { base_uri: string }[] }; manifest_uri?: string; package_type?: string; beacon_interval?: number | string }
 
 export interface Playback {
-  play(channelId: string): Promise<Stream>;
+  play(request: PlayRequest): Promise<Stream>;
   stop(): Promise<void>;
   licence(challenge: Buffer): Promise<Buffer>;
 }
@@ -54,7 +54,7 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     try { d = JSON.parse(r.text()); } catch (e) { throw new EngineError('telekom', `${path}: HTTP ${r.status} ${r.text().slice(0, 200)}`, { status: r.status }); }
     if (d.result !== 'success') {
       const e = d.response || {}, number = Number(e.code);
-      throw new EngineError(number === VPN ? 'vpn' : number === NOT_SUBSCRIBED ? 'notSubscribed' : 'telekom', `${path}: code ${e.code} ${e.message}`, { number });
+      throw new EngineError(number === VPN ? 'vpn' : number === NOT_SUBSCRIBED ? 'notSubscribed' : number === NOT_IN_ARCHIVE || number === NO_LONGER_IN_ARCHIVE ? 'notInArchive' : 'telekom', `${path}: code ${e.code} ${e.message}`, { number });
     }
     return (d.response || {}) as T;
   }
@@ -83,14 +83,16 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     if (old.length) store.save();
   }
 
-  async function open(id: string): Promise<Stream> {
+  async function open({ id, programme }: PlayRequest): Promise<Stream> {
     const ch = (await channels.list()).filter((c) => c.id === id)[0];
     if (!ch) throw new EngineError('unknownChannel', 'Unknown channel');
     await closeSessions();
     await register(id);
     const s: Session = { channelId: id, mediaId: ch.mediaId, sessionId: uuid() };
     const params = { mediaId: s.mediaId, ownerUid: OWNER, sessionId: s.sessionId, enablelowlatency: 'false' };
-    const body = { roll: { isLive: true, rightsMode: 'LIVE', inhome: 'yes' } };
+    // A finished programme comes from the archive; one that is still on is the live stream with an earlier start.
+    const over = !!programme && programme.end <= Date.now();
+    const body = { roll: over ? { isLive: false, rightsMode: 'VOD_STREAMING', startTime: iso(programme!.start), inhome: 'yes' } : { isLive: true, rightsMode: 'LIVE', inhome: 'yes' } };
     let r: Roll;
     try { r = await amp<Roll>('/v1/client/roll', params, body, id); } catch (e) {
       if (!(e instanceof EngineError) || e.number !== DEVICE_GONE) throw e;
@@ -104,10 +106,11 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     if (!cdn || !r.manifest_uri) throw new EngineError('telekom', 'No manifest in the answer');
     current = s;
     beat = setInterval(() => { beacon(s, false).catch((e: Error) => log('beacon: ' + e.message)); }, (Number(r.beacon_interval) || 240) * 1000);
-    const manifest = cdn.base_uri.replace(/\/+$/, '') + '/' + r.manifest_uri.replace(/^\/+/, '');
+    let manifest = cdn.base_uri.replace(/\/+$/, '') + '/' + r.manifest_uri.replace(/^\/+/, '');
     const type = String(r.package_type || 'dash').toLowerCase();
-    log(`playing ${ch.name} (${type}) ${manifest.split('?')[0]}`);
-    return { manifest, type, fullHd: askFullHd(manifest, Date.now()) };
+    if (programme && !over) manifest = manifest.replace('start=LIVE', 'start=' + iso(programme.start));
+    log(`playing ${ch.name}${programme ? ' from ' + iso(programme.start) : ''} (${type}) ${manifest.split('?')[0]}`);
+    return { manifest, type, fullHd: askFullHd(manifest, Date.now(), programme) };
   }
 
   // One start or stop at a time, however fast the zapping: a stop during a start would leave its session open.
@@ -119,7 +122,7 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
   }
 
   return {
-    play: (id) => inTurn(() => open(id)),
+    play: (request) => inTurn(() => open(request)),
     stop: () => inTurn(closeSessions),
     async licence(challenge) {
       const s = current;

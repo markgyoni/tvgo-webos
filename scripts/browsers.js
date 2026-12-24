@@ -140,8 +140,9 @@ async function watch(b) {
       await p.key('0');
       await p.until('the previous channel', `$text('.banner .number') === '4'`);
       await p.until('its picture', `/×/.test($text('.banner .picture'))`);
-      await p.key('ok'); await p.until('the buttons', focus('.controls'));
-      await p.key('right'); await p.key('right'); await p.key('ok');
+      await p.key('ok'); await p.until('the buttons', `document.activeElement.textContent === 'Szünet'`);
+      for (let i = 0; i < 4; i++) await p.key('right');
+      await p.key('ok');
       await p.until('the audio tracks', `$text('.choicelist h2') === 'Hang' && document.querySelectorAll('.choicelist button').length > 3 && !!document.activeElement.closest('.choicelist')`);
       await p.shot('audio');
       const before = await p.run(`$text('.on', document.querySelector('.choicelist'))`);
@@ -181,9 +182,30 @@ async function watch(b) {
     await p.key('ok'); await p.until('the card', `!!document.querySelector('.card') && $text('.card .plot').includes('miről szól') && ${focus('.card')}`);
     await p.shot('card');
     await p.key('back'); await p.until('the guide below', `!document.querySelector('.card') && ${focus('.cell')}`);
-    await p.key('back'); await p.until('now', focus('.cell.now'));
-    await p.key('back'); await p.until('the channel list', `!!document.querySelector('.row')`);
+    if (!b.simulator) {
+      await p.key('ok'); await p.until('the card again', `document.activeElement.textContent === 'Megnézem'`);
+      await p.key('ok'); await p.until('the programme from its beginning', `!document.querySelector('.menu') && document.querySelector('video').currentTime > 0.3 && document.querySelector('video').currentTime < 20`);
+      await p.key('ok'); await p.until('the time bar', `!!document.querySelector('.seek') && document.activeElement.textContent === 'Szünet'`);
+      await p.key('ok'); await p.until('the pause', `document.querySelector('video').paused && document.activeElement.textContent === 'Lejátszás'`);
+      await p.key('up'); await p.until('the time bar in focus', focus('.seek'));
+      await p.key('right'); await p.key('right'); await p.key('right');
+      await p.until('half a minute on', `Math.abs(document.querySelector('video').currentTime - 30) < 6`);
+      await p.shot('timebar');
+      await p.key('down'); await p.until('the button', `document.activeElement.textContent === 'Lejátszás'`);
+      await p.key('ok'); await p.until('it to go on', `!document.querySelector('video').paused`);
+      await p.key('right'); await p.key('ok');
+      await p.until('the beginning', `document.querySelector('video').currentTime < 5`);
+      await p.key('right'); await p.until('the way back', `document.activeElement.textContent === 'Élő'`);
+      await p.key('ok'); await p.until('live again', `!document.querySelector('.seek')`);
+      await p.key('back'); await p.key('up'); await p.until('the channel list', row(42));
+    } else {
+      await p.key('back'); await p.until('now', focus('.cell.now'));
+      await p.key('back'); await p.until('the channel list', `!!document.querySelector('.row')`);
+    }
     await p.key('left'); await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
+    await p.until('a programme to go on with', body('Félbehagyott műsor'));
+    await p.key('right'); await p.until('it in focus', `${focus('.row')} && ${body('1 perc van hátra')} && $text('.about h1') === 'Félbehagyott műsor'`);
+    await p.key('left'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');

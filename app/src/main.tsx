@@ -4,7 +4,7 @@ import { Login } from './Login';
 import { Menu } from './Menu';
 import { startNav } from './nav';
 import { Controls } from './Controls';
-import { Banner, Message, Notice, Radio, SleepSoon, Typed } from './Overlays';
+import { Banner, Message, Notice, Paused, Radio, SleepSoon, Typed } from './Overlays';
 import { language, theme } from './settings';
 import { begin, controls, loggingIn, menu, onKey, onPictureClick, onUse } from './state';
 import './style.css';
@@ -22,6 +22,7 @@ function App() {
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
     <Notice />
+    <Paused />
     <Message />
     <SleepSoon />
     <Typed />

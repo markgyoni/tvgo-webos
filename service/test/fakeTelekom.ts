@@ -9,7 +9,7 @@ const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
 export interface Fake {
   url: string;
   /** What happened, for the tests to look at. */
-  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string; guide: string[] };
+  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string; guide: string[]; rolls: { isLive: boolean; startTime?: string }[] };
   /** The refresh token that works next. */
   refresh: string;
   /** Answers to give once, by path. */
@@ -20,6 +20,7 @@ export interface Fake {
   refuse: boolean;
   /** Hangs up on everyone, like a lost connection. */
   down: boolean;
+  bookmarks: Record<string, unknown>[];
   favourites: number[];
   order: number[];
   stop(): void;
@@ -48,7 +49,7 @@ function schedule(from: number): Record<string, unknown[]> {
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, guide: [] }, favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, guide: [], rolls: [] }, bookmarks: [], favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
     if (fake.down) return req.socket.destroy();
@@ -60,7 +61,7 @@ export function startFake(port = 0): Promise<Fake> {
     req.on('end', () => {
       const once = fake.once[path];
       if (once) { delete fake.once[path]; return json(once.body, once.status); }
-      if (path.indexOf('/bff/user') === 0 || path.indexOf('/bff/epg') === 0) {
+      if (path.indexOf('/bff/user') === 0 || path.indexOf('/bff/epg') === 0 || path.indexOf('/bff/details') === 0 || path.indexOf('/bff/delete') === 0) {
         if (req.headers.bff_token !== access) return json({ message: 'token expired' }, 401);
       }
       if (path.indexOf('/v1/') === 0 && req.headers.authorizationtoken !== access) return json({ result: 'failure', response: { code: 401, message: 'token' } });
@@ -115,9 +116,23 @@ export function startFake(port = 0): Promise<Fake> {
           if (Math.abs(start - Date.now()) > 9 * 24 * HOUR) return json({ message: 'out of range' }, 400);
           return json({ channels: schedule(start) });
         }
+        case '/bff/details/bookmarks/v3': return json({ bookmarks: fake.bookmarks });
+        case '/bff/details/bookmarks/CATCHUP/v3': {
+          if (req.method !== 'PUT') return json({}, 405);
+          const b = JSON.parse(Buffer.concat(parts).toString()) as { id: string; time_seconds: number; runtime_seconds: number };
+          if (b.time_seconds > b.runtime_seconds) return json({ message: 'Time seconds should not be greater than Run time seconds' }, 400);
+          fake.bookmarks = fake.bookmarks.filter((x) => x.id !== b.id).concat({ ...b, bookmark_type: 'Catchup', title: 'Félbehagyott műsor' });
+          return json({ status: true });
+        }
+        case '/bff/delete/bookmarks/v2': {
+          const gone = (JSON.parse(Buffer.concat(parts).toString()) as { bookmarks: { id: string }[] }).bookmarks.map((x) => x.id);
+          fake.bookmarks = fake.bookmarks.filter((x) => gone.indexOf(String(x.id)) < 0);
+          return json({});
+        }
         case '/v1/client/registrations': fake.seen.registrations++; return amp({});
         case '/v1/client/roll':
           if (fake.refuse) return json({ result: 'failure', response: { code: '3097', message: 'refused' } });
+          fake.seen.rolls.push(JSON.parse(Buffer.concat(parts).toString()).roll);
           return void setTimeout(() => {
             fake.seen.open.push(q.get('sessionId')!);
             amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd?c=' + q.get('mediaId') + '&device=mgr_live_dash_sd_reach_wv3_v2&start=LIVE&end=END', package_type: 'DASH', beacon_interval: 240 });

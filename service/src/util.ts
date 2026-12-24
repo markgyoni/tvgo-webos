@@ -3,7 +3,7 @@ import * as crypto from 'crypto';
 /** What went wrong, as a word the app can translate. The message is for the log. */
 export type ErrorCode =
   | 'notLoggedIn' | 'loginExpired' | 'badAddress' | 'network' | 'telekom' | 'vpn'
-  | 'notSubscribed' | 'unknownChannel' | 'noStream' | 'licence' | 'internal';
+  | 'notSubscribed' | 'unknownChannel' | 'notInArchive' | 'noStream' | 'licence' | 'internal';
 
 export class EngineError extends Error {
   code: ErrorCode;
@@ -26,6 +26,8 @@ export function uuid(): string {
   return b.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
+/** A time as Telekom writes it. */
+export const iso = (time: number): string => new Date(time).toISOString().replace(/\.\d+/, '');
 export const sha256 = (s: string): string => crypto.createHash('sha256').update(s).digest('hex');
 export const HOUR = 3600 * 1000;
 export const DAY = 24 * HOUR;

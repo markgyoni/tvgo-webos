@@ -1,16 +1,16 @@
 // What is on screen, and what the remote does while watching.
 import { batch, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import type { Channel, Status } from '../../shared/api';
+import type { Channel, Position, Programme, Status } from '../../shared/api';
 import { api, leave, log, startService } from './api';
 import type { Text } from './i18n';
 import type { Key } from './nav';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
 import { lastChannel } from './settings';
-import { current, play, previous, setProblem, sleepIn, sleepSoon, startWatching } from './watch';
+import { behind, current, hold, paused, play, previous, setProblem, sleepIn, sleepSoon, startWatching, wind } from './watch';
 
-export type Menu = 'channels' | 'guide' | 'settings';
+export type Menu = 'channels' | 'guide' | 'continue' | 'settings';
 export type Picker = 'audio' | 'subtitles' | 'sleep';
 
 /** A signal that goes back to empty after a while. */
@@ -60,6 +60,26 @@ export function setFavourite(channel: Channel, on: boolean): void {
   change(channels().map((c) => (c.id === channel.id ? { ...c, favourite: on } : c)), api.favourite(channel.id, on));
 }
 export function moveChannel(list: Channel[], id: string, before: string | null): void { change(list, api.move(id, before)); }
+
+/** Programmes watched in part, on any of the account's devices. */
+export const [positions, setPositions] = createSignal<Position[]>([]);
+export function loadPositions(): void { api.positions().then((list) => setPositions(list.sort((a, b) => b.end - a.end)), (e: Error) => log('positions: ' + e.message)); }
+/** Where to go on in a programme; null for its beginning. */
+export function leftAt(channel: string, start: number): number | null {
+  const p = positions().find((x) => x.channel === channel && x.start === start);
+  return p && p.seconds > 60 && p.seconds < p.runtime - 60 ? p.start + p.seconds * 1000 : null;
+}
+export function forgetPosition(p: Position): void {
+  setPositions(positions().filter((x) => x.id !== p.id));
+  api.forgetPosition(p.id).catch((e: Error) => { log('not forgotten: ' + e.message); setMessage('notSaved'); loadPositions(); });
+}
+export function goOnWith(p: Position): void {
+  const channel = channels().find((c) => c.id === p.channel);
+  if (!channel) return;
+  const programme: Programme = { id: p.programme, start: p.start, end: p.end, title: p.title, catchup: true, restart: true };
+  setMenu(null);
+  play(channel, programme, leftAt(p.channel, p.start));
+}
 
 function login(): void { batch(() => { setMenu(null); closeControls(); setLoggingIn(true); }); }
 
@@ -120,7 +140,7 @@ export function closeMenu(): void {
   else if (current()) setMenu(null);
   else leave();
 }
-export function openMenu(): void { refreshChannels(); void loadOnAir(); batch(() => { closeControls(); setMenu('channels'); }); }
+export function openMenu(): void { refreshChannels(); void loadOnAir(); loadPositions(); batch(() => { closeControls(); setMenu('channels'); }); }
 export function closeControls(): void { batch(() => { setPicker(null); setControls(null); }); }
 
 /** Sees every use of the remote first. True: it did its work here and goes no further. */
@@ -136,6 +156,13 @@ export function onKey(key: Key, layered: boolean): void {
   if (key === 'channelUp') return step(1);
   if (key === 'channelDown') return step(-1);
   if (/^\d$/.test(key)) return digit(key);
+  if (key === 'play' || key === 'pause' || key === 'playPause') { hold(key === 'playPause' ? !paused() : key === 'pause'); return setControls(true); }
+  if (key === 'stop') return hold(true);
+  if (key === 'rewind' || key === 'forward' || (!layered && (key === 'left' || key === 'right') && (behind() || paused()))) {
+    wind(key === 'rewind' || key === 'left' ? -1 : 1);
+    if (!menu()) setControls(true);
+    return;
+  }
   if (layered) return;
   if (key === 'back') return leave();
   if (key === 'ok' || key === 'right') return setControls(true);

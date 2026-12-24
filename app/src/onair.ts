@@ -4,7 +4,7 @@ import type { Programme } from '../../shared/api';
 import { api, log } from './api';
 
 const MINUTE = 60000;
-const AHEAD = 180 * MINUTE, REFRESH = 10 * MINUTE;
+const AHEAD = 180 * MINUTE, BEHIND = 60 * MINUTE, REFRESH = 10 * MINUTE;
 
 const [programmes, setProgrammes] = createSignal<Record<string, Programme[]>>({});
 /** Now, to a third of a minute: what depends on it is drawn again only then. */
@@ -16,15 +16,15 @@ export async function loadOnAir(): Promise<void> {
   if (loading || document.hidden || now - at < REFRESH) return;
   loading = true;
   // Without a guide the channels still play.
-  try { setProgrammes(await api.guide(now, now + AHEAD)); at = now; } catch (e) { log('on air: ' + (e as Error).message); }
+  try { setProgrammes(await api.guide(now - BEHIND, now + AHEAD)); at = now; } catch (e) { log('on air: ' + (e as Error).message); }
   loading = false;
 }
 export function startClock(): void {
   setInterval(() => { setClock(Date.now()); if (at) void loadOnAir(); }, MINUTE / 3);
 }
 
-export const airing = (id: string): Programme | undefined => programmes()[id]?.find((p) => p.start <= clock() && p.end > clock());
-export const following = (id: string): Programme | undefined => programmes()[id]?.find((p) => p.start > clock());
+export const airing = (id: string, at = clock()): Programme | undefined => programmes()[id]?.find((p) => p.start <= at && p.end > at);
+export const following = (id: string, at = clock()): Programme | undefined => programmes()[id]?.find((p) => p.start > at);
 /** How much of it is over, from 0 to 1. */
 export const progress = (p: Programme): number => Math.min(1, Math.max(0, (clock() - p.start) / (p.end - p.start)));
 

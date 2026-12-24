@@ -5,7 +5,7 @@ export interface Account {
   is_recording_enabled?: boolean; rightsGroup_ids?: unknown; release_slot?: string; sts_slot?: string;
   managed_settings?: Record<string, unknown>;
 }
-export interface Session { channelId: string; mediaId: string; sessionId: string }
+export interface Session { channelId: string; mediaId: string; sessionId: string; live?: boolean }
 
 /** Everything kept between runs, in state.json. The names are the demo's, so its login carries over. */
 export interface State {

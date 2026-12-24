@@ -6,7 +6,7 @@ import { dayName, t } from './i18n';
 import { focusItem, type Key, useLayer } from './nav';
 import { airing, clock, episode, hour, loadOnAir } from './onair';
 import { usePlot } from './plot';
-import { channels, setMenu } from './state';
+import { channels, leftAt, setMenu } from './state';
 import { current, play } from './watch';
 
 const MINUTE = 60000, HALF = 30 * MINUTE;
@@ -150,13 +150,14 @@ export function Guide() {
       </div>}</For>
       <Show when={nowInView()}><div class="nowline" style={{ transform: `translateX(${x(clock())}px)` }} /></Show>
     </div>
-    <Show when={open() && programme() && channel()}><Card channel={channel()!} programme={programme()!} plot={plot()} watch={watch} close={() => { active = true; setOpen(false); }} /></Show>
+    <Show when={open() && programme() && channel()}><Card channel={channel()!} programme={programme()!} plot={plot()} watch={watch} replay={(at) => { setMenu(null); play(channel()!, programme()!, at); }} close={() => { active = true; setOpen(false); }} /></Show>
   </div>;
 }
 
 /** All about one programme, and what can be done with it. */
-function Card(p: { channel: Channel; programme: Programme; plot: string; watch: (c: Channel) => void; close: () => void }) {
+function Card(p: { channel: Channel; programme: Programme; plot: string; watch: (c: Channel) => void; replay: (at: number | null) => void; close: () => void }) {
   let root!: HTMLDivElement;
+  const left = () => leftAt(p.channel.id, p.programme.start);
   useLayer(() => root, p.close);
   return <div class="card" ref={root} role="dialog">
     <h1>{p.programme.title}</h1>
@@ -164,6 +165,10 @@ function Card(p: { channel: Channel; programme: Programme; plot: string; watch: 
     <p class="when">{[episode(p.programme), ...(p.programme.genres || []), p.programme.rating].filter(Boolean).join(' · ')}</p>
     <p class="plot">{p.plot}</p>
     <div class="choices">
+      <Show when={p.programme.end <= Date.now() && p.programme.catchup}>
+        <Show when={left()}>{(at) => <button data-nav onClick={() => p.replay(at())}>{t('goOn')} ({Math.round((at() - p.programme.start) / MINUTE)} {t('minutes')})</button>}</Show>
+        <button data-nav onClick={() => p.replay(null)}>{t(left() ? 'fromStart' : 'watch')}</button>
+      </Show>
       <button data-nav onClick={() => p.watch(p.channel)}>{airing(p.channel.id)?.start === p.programme.start ? t('watch') : t('watchChannel')}</button>
       <button data-nav onClick={p.close}>{t('close')}</button>
     </div>

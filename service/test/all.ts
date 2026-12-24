@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { Channel, Programme } from '../../shared/api';
+import { Channel, PlayRequest, Position, Programme, Stream } from '../../shared/api';
 import { createEngine, Engine } from '../src/engine';
 import { freshFor } from '../src/guide';
 import { mask } from '../src/log';
@@ -31,7 +31,7 @@ function call(url: string, body?: string, headers?: Record<string, string>): Pro
 }
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-interface World { fake: Fake; engine: Engine; stateFile: string; logFile: string; state(): State; play(id: string): Promise<Reply> }
+interface World { fake: Fake; engine: Engine; stateFile: string; logFile: string; state(): State; play(id: string, programme?: PlayRequest['programme']): Promise<Reply> }
 const tests: [string, boolean, (w: World) => Promise<void>][] = [];
 const test = (name: string, loggedIn: boolean, run: (w: World) => Promise<void>) => tests.push([name, loggedIn, run]);
 
@@ -165,6 +165,36 @@ test('plays, gets a licence and closes the session', true, async ({ fake, state,
   assert.deepStrictEqual(state().sessions, []);
 });
 
+test('plays programmes from their beginning', true, async ({ fake, play }) => {
+  const HALF = HOUR / 2, now = Math.floor(Date.now() / 1000) * 1000, at = (t: number) => new Date(t).toISOString().replace('.000', '');
+  const from = async (start: number, end: number): Promise<Stream> => (await play('4', { start, end })).json;
+  const over = await from(now - 3 * HOUR, now - 2 * HOUR);
+  assert.deepStrictEqual(fake.seen.rolls[0], { isLive: false, rightsMode: 'VOD_STREAMING', startTime: at(now - 3 * HOUR), inhome: 'yes' });
+  assert.strictEqual(over.fullHd!.until, null);
+  assert.ok(over.fullHd!.manifest.indexOf(`start=${at(now - 3 * HOUR)}&end=${at(now - 2 * HOUR)}`) > 0);
+  const on = await from(now - HALF, now + HALF);
+  assert.strictEqual(fake.seen.rolls[1]!.isLive, true);
+  assert.ok(on.manifest.indexOf('start=' + at(now - HALF)) > 0);
+  assert.ok(on.fullHd!.manifest.indexOf('start=' + at(now - HALF)) > 0 && on.fullHd!.until! > now + 5 * HOUR);
+  fake.once['/v1/client/roll'] = { body: { result: 'failure', response: { code: '2425', message: 'gone' } } };
+  assert.strictEqual((await play('4', { start: 0, end: 1000 })).json.code, 'notInArchive');
+});
+
+test('saves how far a programme was watched', true, async ({ fake }) => {
+  const end = Math.floor(Date.now() / HOUR) * HOUR, start = end - HOUR;
+  const list = async (): Promise<Position[]> => (await call(HERE + '/api/positions')).json;
+  fake.bookmarks = [{ id: 'a_film', bookmark_type: 'Video' }, { id: '1004_2020-01-01T00:00:00Z_2020-01-01T01:00:00Z' }];
+  assert.deepStrictEqual(await list(), []);
+  assert.strictEqual((await call(HERE + '/api/position', JSON.stringify({ channel: '4', programme: 'p', start, end, seconds: 3700.5, runtime: 3600.4 }))).status, 200);
+  const [p] = await list();
+  assert.strictEqual(p!.channel, '4');
+  assert.strictEqual(p!.start, start);
+  assert.strictEqual(p!.seconds, 3600, 'not past its end');
+  await call(HERE + '/api/forget', JSON.stringify({ id: p!.id }));
+  assert.deepStrictEqual(await list(), []);
+  assert.strictEqual(fake.bookmarks.length, 2);
+});
+
 test('a stop during a start leaves no session open', true, async ({ fake, play }) => {
   await call(HERE + '/api/channels');
   fake.slowRoll = 150;
@@ -238,7 +268,7 @@ async function assertRejects(p: Promise<unknown>, what: string): Promise<void> {
     const engine = createEngine({ stateFile, logFile, certs: path.join(__dirname, '../service/certs'), port: PORT, loginPort: LOGIN_PORT, base: fake.url, amp: fake.url + '/' });
     await new Promise<void>((ok, no) => engine.start((e) => (e ? no(e) : ok())));
     try {
-      await run({ fake, engine, stateFile, logFile, state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')), play: (id) => call(HERE + '/api/play', JSON.stringify({ id })) });
+      await run({ fake, engine, stateFile, logFile, state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')), play: (id, programme) => call(HERE + '/api/play', JSON.stringify({ id, programme })) });
     } catch (e) {
       failures++;
       console.log(`  FAILED ${name}\n${(e as Error).stack}`);

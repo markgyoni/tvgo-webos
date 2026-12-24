@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 const KEYS = { ok: 13, back: 461, left: 37, up: 38, right: 39, down: 40, channelUp: 33, channelDown: 34 };
 const [out, ...keys] = process.argv.slice(2), tv = process.env.TV || '192.168.1.84';
 const code = keys.includes('--eval') ? keys.splice(keys.indexOf('--eval'), 2)[1] : null;
-setTimeout(() => { console.log('no answer'); process.exit(1); }, 25000);
+setTimeout(() => { console.log('no answer'); process.exit(1); }, 60000);
 
 const page = (await (await fetch(`http://${tv}:9998/json`)).json()).find((x) => /dev\.markgyoni\.tvgo/.test(x.url));
 if (!page) { console.log('the app is not open'); process.exit(1); }

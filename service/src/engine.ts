@@ -2,7 +2,7 @@
 import * as http from 'http';
 import * as path from 'path';
 import { URLSearchParams } from 'url';
-import { Failure, PORT, Status } from '../../shared/api';
+import { Failure, PlayRequest, PORT, Status } from '../../shared/api';
 import { createChannels } from './channels';
 import { createGuide } from './guide';
 import { createHttp } from './http';
@@ -10,6 +10,7 @@ import { createLog } from './log';
 import { createLogin } from './login';
 import { createLoginPage, LOGIN_PORT } from './loginPage';
 import { AMP, createPlayback } from './playback';
+import { createPositions, SavedPosition } from './positions';
 import { createProxy } from './proxy';
 import { readBody, send } from './respond';
 import { openStore } from './state';
@@ -47,6 +48,7 @@ export function createEngine(o: Options): Engine {
   const channels = createChannels(login, log);
   const guide = createGuide(login, channels, log, path.join(path.dirname(o.stateFile), 'guide'));
   const playback = createPlayback(net, store, log, login, channels, base, o.amp || AMP);
+  const positions = createPositions(login, channels);
   const page = createLoginPage(login, log, o.loginPort || LOGIN_PORT);
   const media = createProxy(net, log, base);
 
@@ -78,7 +80,10 @@ export function createEngine(o: Options): Engine {
         return ok({});
       }
       case 'POST /api/log': log('app: ' + (await body()).slice(0, 1000)); return ok({});
-      case 'POST /api/play': return ok(await playback.play((JSON.parse(await body()) as { id: string }).id));
+      case 'POST /api/play': return ok(await playback.play(JSON.parse(await body()) as PlayRequest));
+      case 'GET /api/positions': return ok(await positions.list());
+      case 'POST /api/position': await positions.save(JSON.parse(await body()) as SavedPosition); return ok({});
+      case 'POST /api/forget': await positions.forget((JSON.parse(await body()) as { id: string }).id); return ok({});
       case 'POST /api/stop': await playback.stop(); return ok({});
       case 'POST /api/license': return send(res, 200, await playback.licence(await readBody(req)), 'application/octet-stream');
       default: return send(res, 404, '{}');

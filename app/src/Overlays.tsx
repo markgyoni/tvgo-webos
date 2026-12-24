@@ -2,12 +2,12 @@
 import { Show } from 'solid-js';
 import { t } from './i18n';
 import { Bar } from './Channels';
-import { airing, following, hour } from './onair';
+import { following, hour } from './onair';
 import { banner, controls, menu, message, typed } from './state';
-import { current, picture, problem, sleepSoon } from './watch';
+import { current, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
 
 export function ChannelLine() {
-  const now = () => airing(current()!.id), next = () => following(current()!.id);
+  const now = showing, next = () => (replaying() ? undefined : following(current()!.id, spot()?.at));
   return <Show when={current()}>{(c) => <>
     <div class="line">
       <span class="number">{c().number}</span>
@@ -45,6 +45,10 @@ export function Notice() {
       <Show when={p().retrying}><p class="again">{t('retrying')}</p></Show>
     </div>}
   </Show>;
+}
+
+export function Paused() {
+  return <Show when={paused() && !controls() && !menu()}><div class="notice calm">{t('paused')}</div></Show>;
 }
 
 export function SleepSoon() {

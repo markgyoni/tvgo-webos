@@ -8,11 +8,12 @@
 import { onCleanup, onMount } from 'solid-js';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
-export type Key = Direction | 'ok' | 'back' | 'channelUp' | 'channelDown' | `${number}`;
+export type Key = Direction | 'ok' | 'back' | 'channelUp' | 'channelDown' | 'play' | 'pause' | 'playPause' | 'stop' | 'rewind' | 'forward' | `${number}`;
 export interface Box { left: number; top: number; right: number; bottom: number }
 
 const KEYS: Record<number, Key> = {
   13: 'ok', 27: 'back', 461: 'back', 33: 'channelUp', 34: 'channelDown', 37: 'left', 38: 'up', 39: 'right', 40: 'down',
+  415: 'play', 19: 'pause', 10252: 'playPause', 413: 'stop', 412: 'rewind', 417: 'forward',
 };
 export function keyOf(code: number): Key | null {
   if (code >= 48 && code <= 57) return `${code - 48}`;

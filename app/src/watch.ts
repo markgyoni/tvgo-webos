@@ -1,8 +1,9 @@
 // Watching a channel: starting it, going on after trouble, and the sleep timer.
 import { batch, createSignal } from 'solid-js';
-import type { Channel } from '../../shared/api';
-import { log } from './api';
-import { createPlayer, explain, type Player, type Track, type Tracks } from './player';
+import type { Channel, Programme } from '../../shared/api';
+import { api, log } from './api';
+import { airing, clock } from './onair';
+import { createPlayer, explain, type Player, type Spot, type Track, type Tracks } from './player';
 import { type Problem, retryDelay, Watchdog } from './recover';
 import { lastChannel } from './settings';
 
@@ -19,12 +20,21 @@ export const [problem, setProblem] = createSignal<(Problem & { retrying: boolean
 export const [tracks, setTracks] = createSignal<Tracks>({ audio: [], subtitles: [] });
 /** When to stop, in milliseconds since 1970. */
 export const [sleepAt, setSleepAt] = createSignal<number | null>(null);
+/** The programme that is played from its beginning; null for what is on. */
+export const [replaying, setReplaying] = createSignal<Programme | null>(null);
+export const [paused, setPaused] = createSignal(false);
+/** Where the picture is; looked at every second. */
+export const [spot, setSpot] = createSignal<Spot | null>(null);
+/** Where winding is going to, until the picture is there. */
+export const [target, setTarget] = createSignal<number | null>(null);
 export const [now, setNow] = createSignal(Date.now());
 
 let player: Player | null = null;
 let retry = 0, failures = 0, started = 0;
 let running = false; // the picture should be moving
 let failing = false; // this start has already failed: later errors belong to the same trouble
+let position: number | null = null; // where to go on after trouble, in a programme that is replayed
+let savedAt = 0;
 let changed: () => void = () => undefined;
 let loggedOut: () => void = () => undefined;
 
@@ -42,16 +52,17 @@ function fail(p: Problem): void {
 }
 
 async function attempt(): Promise<void> {
-  const channel = current();
+  const channel = current(), replay = replaying();
   clearTimeout(retry);
   retry = 0;
   if (!channel) return;
   failing = running = false;
   try {
-    const size = await player!.start(channel);
+    const size = await player!.start(channel, replay && { programme: replay, at: position ?? replay.start });
     if (size === null) return;
     started = Date.now();
     running = !failing;
+    if (paused()) player!.pause();
     if (running) batch(() => { setPicture(size); setProblem(null); changed(); });
   } catch (e) { fail(explain(e)); }
 }
@@ -64,19 +75,91 @@ export function restart(): void {
   void attempt();
 }
 
-export function play(channel: Channel): void {
+const SAVE_EVERY = 30000, NOT_YET = 60;
+/** Tells Telekom how far a finished programme was watched. Its first minute does not count: that is only a look. */
+function savePosition(): void {
+  const programme = replaying(), channel = current(), s = spot();
+  savedAt = Date.now();
+  if (!programme || !channel || !s || programme.end > savedAt || (s.at - s.from) / 1000 < NOT_YET) return;
+  api.savePosition({ channel: channel.id, programme: programme.id, start: programme.start, end: programme.end, seconds: (s.at - s.from) / 1000, runtime: (s.to - s.from) / 1000 })
+    .catch((e: Error) => log('position not saved: ' + e.message));
+}
+
+/** Plays a channel, or one of its programmes from its beginning or from a time in it. */
+export function play(channel: Channel, programme: Programme | null = null, at: number | null = null): void {
   const before = current();
+  savePosition();
+  position = at;
+  clearTimeout(landing);
   lastChannel.set(channel.id);
   failures = 0;
   batch(() => {
     if (before && before.id !== channel.id) setPrevious(before);
     setCurrent(channel);
+    setReplaying(programme);
+    setPaused(false);
+    setSpot(null);
+    setTarget(null);
     setPicture(null);
     setProblem(null);
     setTracks({ audio: [], subtitles: [] });
     changed();
   });
   void attempt();
+}
+
+/** The programme in the picture. */
+export function showing(): Programme | undefined {
+  const channel = current(), at = spot()?.at, replay = replaying();
+  if (!channel || (replay && (at === undefined || at < replay.end || replay.end <= Date.now()))) return replay || undefined;
+  return airing(channel.id, at ?? clock());
+}
+/** Behind what is on now, by more than the usual delay. */
+export const behind = (): boolean => { const s = spot(); return !!replaying() || (!!s && s.to - s.at > 30000); };
+
+export function hold(on: boolean): void {
+  if (!current() || on === paused()) return;
+  setPaused(on);
+  if (on) { player!.pause(); savePosition(); return; }
+  const until = player!.until();
+  if (until && Date.now() > until) restart(); else player!.resume();
+}
+
+let landing = 0, steps = 0;
+function land(): void {
+  const to = target();
+  if (to === null) return;
+  player!.seek(to);
+  position = to;
+  setTarget(null);
+  look();
+}
+export function seek(at: number): void { const s = spot(); if (s) { clearTimeout(landing); setTarget(Math.max(s.from, Math.min(s.to, at))); land(); } }
+/** Winds, further with each press in a row; the picture follows when the presses stop. */
+export function wind(direction: 1 | -1): void {
+  const s = spot();
+  if (!s) return;
+  steps = target() === null ? 0 : steps + 1;
+  const by = steps < 6 ? 10 : steps < 18 ? 30 : 120;
+  setTarget(Math.max(s.from, Math.min(s.to, (target() ?? s.at) + direction * by * 1000)));
+  clearTimeout(landing);
+  landing = window.setTimeout(land, 700);
+}
+function look(): void {
+  const s = player!.spot();
+  setSpot(s);
+  if (s && replaying()) position = s.at;
+}
+
+/** After a programme, the next one: from the archive too, or live once it has caught up. */
+async function goOn(): Promise<void> {
+  const channel = current(), over = replaying();
+  if (!channel || !over) return;
+  look();
+  savePosition();
+  const next = await api.guide(over.end, over.end + 1).then((d) => d[channel.id]?.[0], () => undefined);
+  if (current() !== channel || replaying() !== over) return;
+  play(channel, next && (next.end <= Date.now() ? next.catchup : next.restart) ? next : null);
 }
 
 export function chooseAudio(track: Track): void { player!.chooseAudio(track.id); }
@@ -87,7 +170,8 @@ export const sleepSoon = (): boolean => { const at = sleepAt(); return at !== nu
 /** Minutes left on the sleep timer. */
 export const sleepLeft = (): number | null => { const at = sleepAt(); return at === null ? null : Math.max(1, Math.ceil((at - now()) / MINUTE)); };
 
-function pause(): void {
+function halt(): void {
+  savePosition();
   clearTimeout(retry);
   retry = 0;
   running = false;
@@ -99,7 +183,7 @@ function pause(): void {
 export async function startWatching(video: HTMLVideoElement, onChange: () => void, onLogin: () => void): Promise<void> {
   changed = onChange;
   loggedOut = onLogin;
-  player = await createPlayer(video, { failed: fail, tracksChanged: () => {
+  player = await createPlayer(video, { failed: fail, ended: () => void goOn(), tracksChanged: () => {
     if (!player) return;
     setTracks(player.tracks());
     if (running) setPicture(player.size());
@@ -110,24 +194,28 @@ export async function startWatching(video: HTMLVideoElement, onChange: () => voi
     const time = Date.now();
     if (sleepAt() !== null) {
       setNow(time);
-      if (time >= sleepAt()!) { setSleepAt(null); log('sleep timer'); pause(); setCurrent(null); return window.close(); }
+      if (time >= sleepAt()!) { setSleepAt(null); log('sleep timer'); halt(); setCurrent(null); return window.close(); }
     }
-    const state = watchdog.check(time, video.currentTime, running && !document.hidden);
+    const state = watchdog.check(time, video.currentTime, running && !paused() && !document.hidden);
     if (state !== 'fine') {
       log(`picture ${state}: starting again`);
       setPicture(null);
       void attempt();
-    } else if (running && watchdog.still > STILL && !problem()) setProblem({ text: 'stalled', kind: 'network', retrying: true });
+    } else if (running && !paused() && watchdog.still > STILL && !problem()) setProblem({ text: 'stalled', kind: 'network', retrying: true });
     else if (running && !watchdog.still && problem()) setProblem(null);
     // Full HD streams have an end some hours ahead.
     const until = player!.until();
     if (running && until && time > until - 5 * MINUTE) { log('stream window ends: opening again'); restart(); }
+    if (running) {
+      look();
+      if (time - savedAt > SAVE_EVERY && !paused()) savePosition();
+    }
     if (running && failures && time - started > SETTLED) failures = 0;
   }, 1000);
   window.addEventListener('online', () => { if (retry) void attempt(); });
   // In the background: free the stream slot; on return, start again.
   document.addEventListener('visibilitychange', () => {
     if (!current()) return;
-    if (document.hidden) pause(); else { failures = 0; setPicture(null); setProblem(null); void attempt(); }
+    if (document.hidden) halt(); else { failures = 0; setPaused(false); setPicture(null); setProblem(null); void attempt(); }
   });
 }

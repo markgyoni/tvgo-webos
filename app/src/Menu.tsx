@@ -1,5 +1,6 @@
 import { createEffect, For, Match, on, Switch, type JSX } from 'solid-js';
 import { Channels, movingKey } from './Channels';
+import { Continue } from './Continue';
 import { Guide, guideKey } from './Guide';
 import { t, type Text } from './i18n';
 import { refocus, useLayer } from './nav';
@@ -10,6 +11,7 @@ import { restart } from './watch';
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
   { id: 'guide', icon: 'M4 6h16v14H4zM4 11h16M8 3.5v4M16 3.5v4' },
+  { id: 'continue', icon: 'M12 4a8 8 0 1 1-7.4 5M4 4v5h5M12 8v4.5l3 2' },
   { id: 'settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5' },
 ];
 
@@ -29,6 +31,7 @@ export function Menu() {
     <Switch>
       <Match when={menu() === 'channels'}><Channels /></Match>
       <Match when={menu() === 'guide'}><Guide /></Match>
+      <Match when={menu() === 'continue'}><Continue /></Match>
       <Match when={menu() === 'settings'}><Settings /></Match>
     </Switch>
   </div>;

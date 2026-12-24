@@ -1,11 +1,12 @@
 // The buttons over the picture: channels, previous channel, audio, subtitles, sleep timer.
 import { For, Show, type JSX } from 'solid-js';
+import { clock } from './onair';
 import { languageName, t, type Text } from './i18n';
-import { useLayer } from './nav';
+import { focusItem, type Key, useLayer } from './nav';
 import { ChannelLine } from './Overlays';
 import type { Track } from './player';
 import { closeControls, openMenu, picker, playPrevious, setPicker, type Picker } from './state';
-import { chooseAudio, chooseSubtitles, previous, sleepIn, sleepLeft, tracks } from './watch';
+import { behind, chooseAudio, chooseSubtitles, current, hold, paused, play, previous, replaying, seek, showing, sleepIn, sleepLeft, spot, target, tracks, wind } from './watch';
 
 const SLEEP = [15, 30, 60, 90, 120];
 
@@ -18,16 +19,58 @@ function trackName(track: Track, among: Track[]): string {
 }
 const activeName = (among: Track[]) => { const on = among.find((x) => x.active); return on ? trackName(on, among) : t('off'); };
 
+/** Left and right wind while the time bar is in focus. It is as wide as all buttons: down goes to the first one. */
+function windKey(key: Key): boolean {
+  if (!document.activeElement?.classList.contains('seek')) return false;
+  if (key === 'down') { focusItem(document.querySelector<HTMLElement>('.controls .buttons button')!); return true; }
+  if (key !== 'left' && key !== 'right') return false;
+  wind(key === 'left' ? -1 : 1);
+  return true;
+}
+function length(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n: number) => (n < 10 ? '0' : '') + n, h = Math.floor(s / 3600);
+  return (h ? h + ':' + two(Math.floor(s / 60) % 60) : String(Math.floor(s / 60))) + ':' + two(s % 60);
+}
+
+/** The programme in the picture: how far it is, and what of it can be played. */
+function TimeBar() {
+  const range = () => { const p = showing(), s = spot()!; return p ? { from: p.start, to: p.end } : { from: s.from, to: s.to }; };
+  const at = () => target() ?? spot()!.at;
+  const part = (time: number) => `${(Math.max(0, Math.min(1, (time - range().from) / (range().to - range().from))) * 100).toFixed(2)}%`;
+  return <Show when={spot()}>{(s) =>
+    <button class="seek" data-nav data-first={target() === null ? undefined : ''} onClick={(e) => {
+      if (!e.detail) return hold(!paused()); // OK on the remote, not a click
+      const line = e.currentTarget.querySelector('.line')!.getBoundingClientRect();
+      seek(range().from + (e.clientX - line.left) / line.width * (range().to - range().from));
+    }}>
+      <span class="time">{length(at() - range().from)}</span>
+      <span class="line"><span class="playable" style={{ left: part(s().from), right: `calc(100% - ${part(Math.min(s().to, clock()))})` }} /><span class="done" style={{ width: part(at()) }} /><span class="knob" style={{ left: part(at()) }} /></span>
+      <span class="time">{length(range().to - range().from)}</span>
+    </button>}
+  </Show>;
+}
+
+/** Plays the programme in the picture from its beginning. */
+function fromStart(): void {
+  const p = showing(), s = spot();
+  if (!p) return;
+  if (replaying() || (s && s.from <= p.start)) seek(p.start); else play(current()!, p);
+}
+
 export function Controls() {
   let root!: HTMLDivElement;
-  useLayer(() => root, closeControls);
+  useLayer(() => root, closeControls, windKey);
   const Button = (p: { name: Text; value?: JSX.Element; first?: boolean; press: () => void }) =>
     <button data-nav data-first={p.first ? '' : undefined} onClick={p.press}><span class="what">{t(p.name)}</span><Show when={p.value}><span class="value">{p.value}</span></Show></button>;
   return <>
     <div class="banner controls" ref={root}>
       <ChannelLine />
+      <TimeBar />
       <div class="buttons">
-        <Button name="channels" first press={openMenu} />
+        <Button name={paused() ? 'resume' : 'pause'} first press={() => hold(!paused())} />
+        <Show when={showing() && (replaying() || showing()!.restart)}><Button name="fromStart" press={fromStart} /></Show>
+        <Show when={behind()}><Button name="live" press={() => play(current()!)} /></Show>
+        <Button name="channels" press={openMenu} />
         <Show when={previous()}>{(c) => <Button name="previous" value={c().name} press={playPrevious} />}</Show>
         <Show when={tracks().audio.length > 1}><Button name="audio" value={activeName(tracks().audio)} press={() => setPicker('audio')} /></Show>
         <Show when={tracks().subtitles.length}><Button name="subtitles" value={activeName(tracks().subtitles)} press={() => setPicker('subtitles')} /></Show>

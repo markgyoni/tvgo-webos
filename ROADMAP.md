@@ -84,8 +84,10 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - Opens in 0.2 to 0.65 s, and answers a key in 30 to 65 ms (`node scripts/smooth.js`).
 - *Done when:* it opens in under 1 second from cache.
 
-**Stage 5: Catch-up**
-- Pause, rewind, start from the beginning, watch the last 7 days where Telekom allows it, continue watching.
+**Stage 5: Catch-up** (built, 2026-12-24)
+- [x] Pause, rewind, start from the beginning, watch the last 7 days where Telekom allows it, continue watching. All tried on the G1, in 1080p.
+- [x] Positions are saved on the account, read back and removed. Telekom keeps none from the first five minutes or so.
+- [ ] A position seen in Telekom's own app, and the reverse.
 - *Done when:* a position saved here appears in Telekom's app, and the reverse.
 
 **Stage 6: Search, reminders and settings**
