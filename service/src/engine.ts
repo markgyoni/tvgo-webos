@@ -53,7 +53,7 @@ export function createEngine(o: Options): Engine {
   const guide = createGuide(login, channels, log, path.join(path.dirname(o.stateFile), 'guide'));
   const playback = createPlayback(net, store, log, login, channels, base, o.amp || AMP);
   const account = createAccount(login, telekom), search = createSearch(login, channels, guide, log);
-  const breaks = createBreaks(net, log, playback.address);
+  const breaks = createBreaks(net, log, path.join(path.dirname(o.stateFile), 'cuts'), playback.address);
   const positions = createPositions(login, channels);
   const page = createLoginPage(login, log, o.loginPort || LOGIN_PORT);
   const media = createProxy(net, log, base);

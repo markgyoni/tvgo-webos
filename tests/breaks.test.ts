@@ -1,28 +1,44 @@
 import { expect, test } from 'vitest';
 import { breakAt } from '../app/src/breakAt';
 import { parse } from '../app/src/followed';
-import { findBreaks, frames, plus, stillness } from '../service/src/breaks';
+import { plus } from '../service/src/breaks';
+import { breaksIn, cuts, frames, repeats } from '../service/src/repeats';
 
-/** Pieces of four seconds; `still` tells how many seconds of one are still. */
-const pieces = (minutes: number, still: (minute: number, i: number) => number) => Array.from({ length: minutes * 15 }, (_, i) => ({ at: i * 4, length: 4, still: still(i / 15, i) }));
-const ads = (i: number) => (i % 3 ? 0 : i % 2 ? .3 : 1);
+const S = 25;
+/** Cuts at times that only depend on `seed`, a second or so apart, from one time to another in seconds. */
+function shown(seed: number, from: number, to: number): number[] {
+  const out: number[] = [];
+  let x = seed * 7919 + 13;
+  for (let i = 0; i < 5; i++) x = (x * 48271) % 2147483647;
+  for (let t = from * S + 10; t < to * S - 5; t += 8 + x % 90) { out.push(t); x = (x * 48271) % 2147483647; }
+  return out;
+}
+// Five spots of a minute, each hour in another order.
+const spots = (ads: number, n: number) => [0, 1, 2, 3, 4].reduce<number[]>((all, i) => all.concat(shown(ads * 10 + (i * (n % 4 + 1)) % 5, n * 3600 + 1200 + i * 60, n * 3600 + 1260 + i * 60)), []);
+const hour = (n: number, ads: number, seed = 100 + n) => [...shown(seed, n * 3600, n * 3600 + 1200), ...spots(ads, n), ...shown(seed + 50, n * 3600 + 1500, n * 3600 + 3600)];
+const near = (a: number, seconds: number) => expect(Math.abs(a / S - seconds)).toBeLessThan(5);
 
-test('finds a break where still pictures come one after the other', () => {
-  const found = findBreaks(pieces(60, (m, i) => (m >= 20 && m < 26 ? ads(i) : 0)));
+test('finds what is shown again', () => {
+  const found = breaksIn([repeats(hour(0, 1), hour(0, 1)), repeats(hour(0, 1), hour(6, 1))]);
   expect(found).toHaveLength(1);
-  expect(Math.abs(found[0]!.from - 1200)).toBeLessThan(20);
-  expect(Math.abs(found[0]!.to - 1560)).toBeLessThan(20);
-  expect(found[0]!.open).toBe(false);
+  near(found[0]!.from, 1200);
+  near(found[0]!.to, 1500);
 });
-test('leaves alone what is no break', () => {
-  expect(findBreaks([])).toEqual([]);
-  expect(findBreaks(pieces(60, () => 0)), 'a film').toEqual([]);
-  expect(findBreaks(pieces(60, (_, i) => (i % 100 ? 0 : 1))), 'a still picture now and then').toEqual([]);
-  expect(findBreaks(pieces(60, (m) => (m >= 58.9 && m < 59.4 ? 1 : 0))).filter((b) => !b.open), 'the titles at the end').toEqual([]);
-  expect(findBreaks(pieces(60, (_, i) => ads(i))), 'a cartoon').toEqual([]);
+test('leaves alone what is shown once', () => {
+  expect(repeats([], [])).toEqual([]);
+  expect(breaksIn([repeats(hour(0, 1), hour(0, 1)), repeats(hour(0, 1), hour(5, 2))])).toEqual([]);
 });
-test('a break may still be going on', () => {
-  expect(findBreaks(pieces(30, (m, i) => (m >= 25 ? ads(i) : 0))).map((b) => b.open)).toEqual([true]);
+test('a programme shown again is no advertising', () => {
+  expect(breaksIn([repeats(hour(0, 1, 7), hour(9, 2, 7))])).toEqual([]);
+});
+test('a title song next to a break is not skipped with it', () => {
+  const part = (from: number, to: number) => ({ from: from * S, to: to * S, by: 1e6 });
+  expect(breaksIn([[part(100, 200), part(200, 300), part(350, 390)]])).toEqual([{ from: 100 * S, to: 300 * S }]);
+  expect(breaksIn([[part(100, 200), part(200, 300), part(310, 390)]])).toEqual([{ from: 100 * S, to: 390 * S }]);
+});
+test('sees scene cuts, not key frames', () => {
+  const sizes = (cut: number) => Array.from({ length: 100 }, (_, i) => (i === cut || i % 25 === 0 ? 12000 : 1500));
+  expect(cuts([30, 60, 10].map((cut, i) => ({ at: i * 100, length: 100, sizes: sizes(cut) })))).toEqual([30, 160, 210]);
 });
 test('reads the sizes of the frames', () => {
   const trun = Buffer.alloc(20 + 3 * 8);
@@ -33,7 +49,6 @@ test('reads the sizes of the frames', () => {
   [5000, 60, 61].forEach((size, i) => trun.writeUInt32BE(size, 24 + i * 8));
   const head = Buffer.concat([Buffer.from('....moof'), trun]);
   expect(frames(head)).toEqual([5000, 60, 61]);
-  expect(stillness([5000, 60, 61, 900], 4)).toBe(2);
   expect(frames(head.subarray(0, 40)), 'cut short').toBe(null);
   expect(frames(Buffer.from('nothing here at all')), 'something else').toBe(null);
 });

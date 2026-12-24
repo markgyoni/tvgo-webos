@@ -1,85 +1,29 @@
-// Finds the advertising breaks in a programme that is watched afterwards. Nothing in the stream marks them, and the picture is
-// protected, but how large each frame is stands outside the protection. Advertising ends in still pictures (a product, a logo,
-// a price), and a still frame takes almost no bytes; films, series and talk hardly have any. So a stretch with many of them,
-// minutes long, is a break. Where the programme itself is full of them, as cartoons are, no break is claimed.
-
+// The advertising in a recording. What is shown is known by its scene cuts (see `repeats.ts`), so the recording is compared with
+// itself and with the hours around it on the same channel. The cuts of an hour are kept on the TV, for the next recording.
+import * as fs from 'fs';
+import * as path from 'path';
+import { promisify } from 'util';
 import { Break, Breaks as Answer } from '../../shared/api';
 import { Http } from './http';
 import { Log } from './log';
+import { breaksIn, cuts, frames, HZ, Piece, Repeat, repeats } from './repeats';
+import { DAY, HOUR } from './util';
 
-/** One piece of the stream: when it begins, how long it is (seconds), and how many of its seconds are still. */
-export interface Piece { at: number; length: number; still: number }
+const AT_ONCE = 3, HEAD = 2048, AROUND = 5, KEPT = 7 * DAY, MOST = 30, LAYOUT = 1;
 
-const STILL = 75; // bytes; a still frame in the smallest quality, whatever the channel
-
-/** The sizes of the frames in a piece, from its first bytes; null if they do not say. */
-export function frames(head: Buffer): number[] | null {
-  const at = head.indexOf('trun') - 4;
-  if (at < 0 || at + 16 > head.length) return null;
-  const flags = head.readUInt32BE(at + 8) & 0xffffff, count = head.readUInt32BE(at + 12), sizes: number[] = [];
-  if (!(flags & 0x200)) return null;
-  const before = flags & 0x100 ? 4 : 0, each = before + 4 + (flags & 0x400 ? 4 : 0) + (flags & 0x800 ? 4 : 0);
-  let i = at + 16 + (flags & 1 ? 4 : 0) + (flags & 4 ? 4 : 0);
-  for (; sizes.length < count && i + before + 4 <= head.length; i += each) sizes.push(head.readUInt32BE(i + before));
-  return sizes.length === count ? sizes : null;
-}
-export const stillness = (sizes: number[], length: number): number => sizes.filter((s) => s <= STILL).length * length / sizes.length;
-
-// How likely a piece is to be this still, in a programme and in a break: not at all, a few frames, up to half a second, more.
-const kind = (p: Piece) => (p.still <= 0 ? 0 : p.still < .15 ? 1 : p.still < .5 ? 2 : 3);
-const PROGRAMME = [.972, .012, .009, .007].map(Math.log), BREAK = [.62, .1, .13, .15].map(Math.log);
-const BEGINS = Math.log(1 / 300), ENDS = Math.log(1 / 90); // per piece of four seconds
-const SHORTEST = 140, APART = 150, LONGEST = 25 * 60, TOO_MUCH = .4;
-
-/** The breaks in pieces that follow each other. The last one may still be going on: `open`. */
-export function findBreaks(pieces: Piece[]): (Break & { open: boolean })[] {
-  if (!pieces.length) return [];
-  // The likeliest way through: at each piece, either in the programme or in a break.
-  let programme = 0, inBreak = BEGINS;
-  const fromBreak: boolean[] = [], fromProgramme: boolean[] = [];
-  pieces.forEach((p, i) => {
-    const k = kind(p), end = inBreak + ENDS, begin = programme + BEGINS;
-    fromBreak[i] = end > programme;
-    fromProgramme[i] = begin > inBreak;
-    programme = Math.max(programme, end) + PROGRAMME[k]!;
-    inBreak = Math.max(inBreak, begin) + BREAK[k]!;
-  });
-  let on = inBreak > programme;
-  const states: boolean[] = [];
-  for (let i = pieces.length - 1; i >= 0; i--) { states[i] = on; on = on ? !fromProgramme[i] : fromBreak[i]!; }
-  let found: (Break & { open: boolean })[] = [];
-  let quiet = 0, still = 0;
-  pieces.forEach((p, i) => {
-    if (!states[i]) { quiet++; if (kind(p)) still++; return; }
-    if (i && states[i - 1]) found[found.length - 1]!.to = p.at + p.length;
-    else found.push({ from: p.at, to: p.at + p.length, open: false });
-  });
-  if (found.length && states[pieces.length - 1]) found[found.length - 1]!.open = true;
-  const sum = found.reduce((n, b) => n + b.to - b.from, 0), all = pieces[pieces.length - 1]!.at + pieces[pieces.length - 1]!.length - pieces[0]!.at;
-  if ((all > 1200 && sum > all * TOO_MUCH) || (quiet > 50 && still > quiet * .08)) return [];
-  // A few lively spots in a row look like the programme for a while.
-  found = found.reduce<typeof found>((list, b) => {
-    const last = list[list.length - 1];
-    if (last && b.from - last.to < APART) { last.to = b.to; last.open = b.open; } else list.push(b);
-    return list;
-  }, []);
-  return found.filter((b) => (b.open || b.to - b.from >= SHORTEST) && b.to - b.from <= LONGEST);
-}
-
-const AT_ONCE = 3, HEAD = 2048, AGAIN = 30000, BEFORE = 75;
-
-interface Scan {
-  key: string; programme: { start: number; end: number }; asked: number; root: string; media: string;
-  /** Times of the pieces as the address needs them, and in seconds from the programme's start. */
-  names: string[]; pieces: { at: number; length: number }[]; still: (number | undefined)[];
-  /** Asked for already, or being asked for. */
-  taken: boolean[];
-  /** The whole programme is in the list. */
-  complete: boolean;
+type Span = { start: number; end: number };
+interface Listed { at: number; length: number; url: string }
+interface Job {
+  key: string; channel: string; programme: Span; from: number;
+  /** When the recording's first picture was broadcast, in milliseconds since 1970. */
+  zero: number;
+  /** The cuts of the recording's own hours. */
+  own: Record<number, number[]>; mine: number[] | null;
+  found: Repeat[][]; looked: Record<number, boolean>; running: boolean; done: boolean;
 }
 export interface Breaks {
   /** The breaks found so far, and whether that is all. `from` is where the viewer is: that part is looked at first. */
-  find(channel: string, programme: { start: number; end: number }, from: number): Promise<Answer>;
+  find(channel: string, programme: Span, from: number): Promise<Answer>;
   /** Stops looking; asking again goes on. */
   rest(): void;
 }
@@ -90,91 +34,128 @@ export function plus(big: string, n: number): string {
   const low = Number(big.slice(-12)) + n, high = Number(big.slice(0, -12) || 0) + Math.floor(low / 1e12), rest = String(low % 1e12);
   return high ? high + ('000000000000' + rest).slice(-12) : rest;
 }
+const read = promisify(fs.readFile), write = promisify(fs.writeFile), list = promisify(fs.readdir), remove = promisify(fs.unlink);
+/** Lets the picture's pieces through between two comparisons. */
+const breathe = () => new Promise((ok) => setTimeout(ok, 20));
 
-export function createBreaks(net: Http, log: Log, address: (channel: string, programme: { start: number; end: number }) => Promise<string | null>): Breaks {
-  let scan: Scan | null = null, workers = 0, position = 0, resting = true;
+export function createBreaks(net: Http, log: Log, dir: string, address: (channel: string, programme: Span) => Promise<string | null>): Breaks {
+  let job: Job | null = null, resting = true;
 
-  async function list(key: string, channel: string, programme: { start: number; end: number }): Promise<Scan | null> {
-    const url = await address(channel, programme), now = Date.now();
+  /** The pieces of a stretch of a channel, in the lowest quality; null if its stream is of another kind. */
+  async function listed(channel: string, span: Span): Promise<Listed[] | null> {
+    const url = await address(channel, span);
     if (!url) return null;
     const r = await net.request('GET', url), xml = r.text();
     const set = (xml.match(/<AdaptationSet[\s\S]*?<\/AdaptationSet>/g) || []).filter((s) => /contentType="video"/.test(s) && s.indexOf('guidelines/trickmode') < 0)[0];
     const template = set && (set.match(/<SegmentTemplate[^>]*>/) || [])[0], media = template && attribute(template, 'media');
     const rates = ((set || '').match(/<Representation[^>]*>/g) || []).map((q) => Number(attribute(q, 'bandwidth'))).sort((a, b) => a - b);
     if (r.status !== 200 || !template || !media || !rates.length || /\$Number/.test(media)) return null;
-    const scale = Number(attribute(template, 'timescale') || 1), zero = /type="dynamic"/.test(xml) ? Date.parse(attribute((xml.match(/<MPD[^>]*>/) || [''])[0]!, 'availabilityStartTime') || '') : programme.start;
-    const s: Scan = {
-      key, programme, asked: now, root: url.split('?')[0]!.replace(/[^/]*$/, ''), media: media.replace(/&amp;/g, '&').replace('$Bandwidth$', String(rates[0])),
-      names: [], pieces: [], still: [], taken: [], complete: programme.end <= now,
-    };
-    let name = '', at = ((zero || programme.start) - programme.start) / 1000;
+    const scale = Number(attribute(template, 'timescale') || 1), root = url.split('?')[0]!.replace(/[^/]*$/, '');
+    const name = media.replace(/&amp;/g, '&').replace('$Bandwidth$', String(rates[0])), out: Listed[] = [];
+    let t = '0';
     (set!.match(/<S\s[^>]*>/g) || []).forEach((tag) => {
-      const t = attribute(tag, 't'), d = Number(attribute(tag, 'd'));
-      if (t) {
-        // A hole: only the end of the numbers is needed for how long it is.
-        if (name) at += (Number(t.slice(-12)) - Number(name.slice(-12))) / scale;
-        name = t;
-      }
+      const d = Number(attribute(tag, 'd'));
+      t = attribute(tag, 't') || t;
       for (let i = 0; i <= Number(attribute(tag, 'r') || 0); i++) {
-        s.names.push(name);
-        s.pieces.push({ at, length: d / scale });
-        name = plus(name, d);
-        at += d / scale;
+        out.push({ at: Number(t) / scale * 1000, length: d / scale * 1000, url: root + name.replace('$Time$', t) });
+        t = plus(t, d);
       }
     });
-    return s;
+    // Telekom counts from 1970. Without that, hours could not be put side by side.
+    return out.length && Math.abs(out[0]!.at - span.start) < DAY ? out : null;
   }
 
-  async function work(): Promise<void> {
-    workers++;
-    try {
-      for (;;) {
-        const s = scan;
-        if (!s || resting) return;
-        // From a little before the viewer on, and then what is before that.
-        const first = s.pieces.filter((p) => p.at < position - 300).length;
-        let i = first;
-        while (i < s.names.length && s.taken[i]) i++;
-        if (i === s.names.length) { i = 0; while (i < first && s.taken[i]) i++; if (i === first) return; }
-        s.taken[i] = true;
-        const mine = i;
-        let still = 0; // what can't be read says nothing
+  const wanted = (j: Job) => j === job && !resting;
+  const file = (channel: string, hour: number) => path.join(dir, `${channel.replace(/\W/g, '_')}-${new Date(hour).toISOString().slice(0, 13)}.v${LAYOUT}.json`);
+
+  /** The cuts in an hour of a channel; null if they can't be had, or nobody waits for them any more. */
+  async function hourOf(j: Job, hour: number): Promise<number[] | null> {
+    try { return JSON.parse(await read(file(j.channel, hour), 'utf8')) as number[]; } catch (e) { /* not kept yet */ }
+    const whole = hour + HOUR < Date.now() - 60000, todo = await listed(j.channel, { start: hour, end: whole ? hour + HOUR : Date.now() - 60000 });
+    if (!todo) return null;
+    const pieces: (Piece | null)[] = [];
+    let next = 0, missed = 0;
+    const work = async () => {
+      while (next < todo.length && wanted(j)) {
+        const i = next++, p = todo[i]!;
+        pieces[i] = null;
         try {
-          const r = await net.request('GET', s.root + s.media.replace('$Time$', s.names[mine]!), { headers: { Range: `bytes=0-${HEAD - 1}` } });
-          const sizes = r.status < 300 ? frames(r.body) : null;
-          if (sizes) still = stillness(sizes, s.pieces[mine]!.length);
-        } catch (e) { await new Promise((ok) => setTimeout(ok, 1000)); }
-        s.still[mine] = still;
+          const r = await net.request('GET', p.url, { headers: { Range: `bytes=0-${HEAD - 1}` } }), sizes = r.status < 300 ? frames(r.body) : null;
+          if (sizes) pieces[i] = { at: p.at * HZ / 1000, length: p.length * HZ / 1000, sizes }; else missed++;
+        } catch (e) { missed++; await new Promise((ok) => setTimeout(ok, 1000)); }
       }
-    } finally { workers--; }
+    };
+    const workers: Promise<void>[] = [];
+    for (let i = 0; i < AT_ONCE; i++) workers.push(work());
+    await Promise.all(workers);
+    if (!wanted(j) || missed > todo.length / 5) return null;
+    const found = cuts(pieces.filter((p): p is Piece => !!p));
+    if (whole) try {
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir);
+      await write(file(j.channel, hour), JSON.stringify(found));
+    } catch (e) { log('cuts not kept: ' + (e as Error).message); }
+    return found;
   }
+
+  /** The hours of this channel that are here already, and old ones thrown away. */
+  async function kept(channel: string): Promise<number[]> {
+    const mine = path.basename(file(channel, 0)).split('-1970')[0] + '-', out: number[] = [];
+    let names: string[] = [];
+    try { names = await list(dir); } catch (e) { /* none yet */ }
+    for (const f of names) {
+      const hour = Date.parse((f.match(/-(\d{4}-\d\d-\d\dT\d\d)\.v/) || [])[1] + ':00:00Z');
+      if (!(hour > Date.now() - KEPT) || f.indexOf(`.v${LAYOUT}.json`) < 0) await remove(path.join(dir, f)).catch(() => undefined);
+      else if (f.indexOf(mine) === 0) out.push(hour);
+    }
+    return out;
+  }
+
+  async function look(j: Job): Promise<void> {
+    const { start, end } = j.programme, hours: number[] = [], beside: number[] = [];
+    if (!j.zero) {
+      const first = await listed(j.channel, j.programme);
+      if (!first) { j.done = true; return log('breaks: nothing to look at'); }
+      j.zero = first[0]!.at;
+    }
+    for (let h = Math.floor(start / HOUR) * HOUR; h < end; h += HOUR) hours.push(h);
+    // From where the viewer is on, and then what is before that.
+    const now = Math.floor(j.from / HOUR) * HOUR, order = hours.filter((h) => h >= now).concat(hours.filter((h) => h < now));
+    for (const h of order) if (!j.own[h]) {
+      const c = await hourOf(j, h);
+      if (!wanted(j)) return;
+      j.own[h] = c || [];
+    }
+    if (!j.mine) j.mine = hours.reduce<number[]>((all, h) => all.concat(j.own[h]!), []).filter((c) => c >= j.zero * HZ / 1000 && c < (j.zero + end - start) * HZ / 1000);
+    for (let i = 1; i <= AROUND; i++) beside.push(hours[0]! - i * HOUR, hours[hours.length - 1]! + i * HOUR);
+    const extra = (await kept(j.channel)).sort((a, b) => Math.abs(a - start) - Math.abs(b - start)).slice(0, MOST);
+    for (const h of hours.concat(extra, beside)) {
+      if (j.looked[h] || (!j.own[h] && (h + HOUR > Date.now() - 60000 || h < Date.now() - KEPT))) continue;
+      const c = j.own[h] || await hourOf(j, h);
+      if (!wanted(j)) return;
+      j.looked[h] = true;
+      if (c) j.found.push(repeats(j.mine, c));
+      await breathe();
+      if (!wanted(j)) return;
+    }
+    j.done = true;
+    log(`breaks: ${answer(j).length}, from ${Object.keys(j.looked).length} hours`);
+  }
+
+  // Times in the recording count from its first picture.
+  const answer = (j: Job): Break[] => breaksIn(j.found).map((b) => ({ from: j.programme.start + b.from * 1000 / HZ - j.zero, to: j.programme.start + b.to * 1000 / HZ - j.zero }));
 
   return {
     async find(channel, programme, from) {
-      const key = channel + '|' + programme.start, now = Date.now();
-      position = (from - programme.start) / 1000;
-      if (!scan || scan.key !== key || (!scan.complete && now - scan.asked > AGAIN)) {
-        const next = await list(key, channel, programme);
-        if (!next) { log('breaks: nothing to look at'); return { breaks: [], done: true }; }
-        // Still on: what has been looked at stays.
-        if (scan && scan.key === key) { const old = scan, known: Record<string, number | undefined> = {}; old.names.forEach((n, i) => { known[n] = old.still[i]; }); next.names.forEach((n, i) => { next.still[i] = known[n]; next.taken[i] = known[n] !== undefined; }); }
-        scan = next;
-      }
-      const s = scan;
+      const key = channel + '|' + programme.start;
+      if (!job || job.key !== key) job = { key, channel, programme, from, zero: 0, own: {}, mine: null, found: [], looked: {}, running: false, done: false };
+      const j = job;
       resting = false;
-      while (workers < AT_ONCE) { const before = workers; void work(); if (workers === before) break; }
-      const all = s.pieces.every((_, i) => s.still[i] !== undefined), found: Break[] = [];
-      let run: Piece[] = [];
-      const end = (last: boolean) => {
-        findBreaks(run).forEach((b) => {
-          // One that goes on where the looking ends says nothing yet, but one at the end of the programme lasts until then.
-          if (b.open ? last && s.complete : !last || s.complete || run[run.length - 1]!.at - b.to > BEFORE) found.push({ from: programme.start + b.from * 1000, to: programme.start + b.to * 1000 });
-        });
-        run = [];
-      };
-      s.pieces.forEach((p, i) => { if (s.still[i] === undefined) end(false); else run.push({ at: p.at, length: p.length, still: s.still[i]! }); });
-      end(true);
-      return { breaks: found, done: all && s.complete };
+      if (!j.running && !j.done) {
+        j.running = true;
+        const stopped = () => { j.running = false; };
+        look(j).then(stopped, (e: Error) => { log('breaks: ' + e.message); stopped(); });
+      }
+      return { breaks: answer(j), done: j.done };
     },
     rest() { resting = true; },
   };

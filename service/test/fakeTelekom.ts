@@ -180,18 +180,22 @@ export function startFake(port = 0): Promise<Fake> {
           }
           // Channel 4 has no Full HD.
           if (q.get('c') === 'm4' && /AndroidSTB/.test(q.get('device') || '')) { res.writeHead(403); return res.end(); }
-          // Channel 6 has an hour of pieces, with advertising from minute 20 to 26. They hold nothing but the sizes of their frames.
+          // Channel 6 has advertising from minute 20 to 26 of every hour: a minute each of the same four spots, in changing order. Its pieces hold nothing but the sizes of their frames.
           if (q.get('c') === 'm6' && path === '/angel-one/dash.mpd') {
-            return res.end(`<MPD type="static"><Period><AdaptationSet contentType="video"><SegmentTemplate timescale="10000000" media="piece/$Bandwidth$/$Time$"><SegmentTimeline><S t="17981345195057420" d="40000000" r="899"/></SegmentTimeline></SegmentTemplate><Representation bandwidth="7800000"/><Representation bandwidth="400000"/></AdaptationSet></Period></MPD>`);
+            const first = Math.floor(Date.parse(q.get('start')!) / 4000), count = Math.ceil((Date.parse(q.get('end')!) - first * 4000) / 4000);
+            return res.end(`<MPD type="static"><Period><AdaptationSet contentType="video"><SegmentTemplate timescale="10000000" media="piece/$Bandwidth$/$Time$"><SegmentTimeline><S t="${first * 4}0000000" d="40000000" r="${count - 1}"/></SegmentTimeline></SegmentTemplate><Representation bandwidth="7800000"/><Representation bandwidth="400000"/></AdaptationSet></Period></MPD>`);
           }
           const piece = path.match(/^\/angel-one\/piece\/400000\/(\d+)$/);
           if (piece) {
-            const n = Math.round((Number(piece[1]!.slice(-12)) - 345195057420) / 40000000), still = n >= 300 && n < 390 && n % 3 === 0 ? 25 : 0, box = Buffer.alloc(16 + 400);
+            const n = Number(piece[1]!.slice(0, -7)) / 4, inHour = n % 900, digest = (of: string) => crypto.createHash('md5').update(of).digest()[0]!,
+              shown = inHour >= 300 && inHour < 390 ? `spot ${digest(`${Math.floor(n / 900)} ${Math.floor(inHour / 15)}`) % 4} ${inHour % 15}` : String(n), box = Buffer.alloc(16 + 400);
+            // One or two scene cuts, at places that only depend on what is shown.
+            const chance = (k: number) => digest(shown + '|' + k), cut = [2 + chance(1) % 40, 50 + chance(2) % 100];
             box.writeUInt32BE(box.length, 0);
             box.write('trun', 4);
             box.writeUInt32BE(0x200, 8);
             box.writeUInt32BE(100, 12);
-            for (let i = 0; i < 100; i++) box.writeUInt32BE(i < still ? 60 : 1500, 16 + i * 4);
+            for (let i = 0; i < 100; i++) box.writeUInt32BE(cut.indexOf(i) >= 0 || i % 25 === 0 ? 12000 : 1500, 16 + i * 4);
             fake.seen.pieces++;
             return res.end(box);
           }

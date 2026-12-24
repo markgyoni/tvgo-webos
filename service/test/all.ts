@@ -268,18 +268,19 @@ test('lists the episodes of the followed series', true, async () => {
 test('finds the advertising in a finished programme, without opening it', true, async ({ fake, play }) => {
   const end = Math.floor(Date.now() / HOUR) * HOUR, start = end - HOUR;
   const ask = async (channel: string) => (await call(`${HERE}/api/breaks?channel=${channel}&start=${start}&end=${end}&from=${start}`)).json as Breaks;
-  assert.deepStrictEqual(await ask('6'), { breaks: [], done: true }, 'nothing is known before the first start');
   await play('2');
   const rolls = fake.seen.rolls.length;
   let d = await ask('6');
-  for (let i = 0; i < 200 && !d.done; i++) { await wait(50); d = await ask('6'); }
+  for (let i = 0; i < 600 && !d.done; i++) { await wait(50); d = await ask('6'); }
   assert.strictEqual(d.done, true);
   assert.strictEqual(d.breaks.length, 1);
   const [from, to] = [d.breaks[0]!.from, d.breaks[0]!.to].map((t) => (t - start) / 60000) as [number, number];
   assert.ok(Math.abs(from - 20) < .5 && Math.abs(to - 26) < .5, `${from}–${to}`);
-  assert.strictEqual(fake.seen.pieces, 900, 'each piece once');
+  assert.strictEqual(fake.seen.pieces, 6 * 900, 'its hour and the five before, each piece once');
   assert.strictEqual(fake.seen.rolls.length, rolls);
-  assert.deepStrictEqual(await ask('2'), { breaks: [], done: true }, 'a stream of another kind');
+  d = await ask('2');
+  for (let i = 0; i < 100 && !d.done; i++) { await wait(20); d = await ask('2'); }
+  assert.deepStrictEqual(d, { breaks: [], done: true }, 'a stream of another kind');
 });
 
 test('tells of the last trouble, without tokens', true, async () => {

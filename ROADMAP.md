@@ -103,10 +103,10 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 **Extras asked for by the owner** (built, 2026-12-24)
 - [x] Hide a channel: the button is next to "Move" in the channel list. Hidden ones are kept on the TV only, under "Hidden", and still open by their number.
 - [x] Follow a series, from the channel list or a programme's card. The "Series" screen shows what is on, what comes within a day, and what can be watched.
-- [x] Skip advertising in catch-up: with OK, or by itself (a setting). Nothing in the stream marks it and the picture is protected, so it is guessed from the sizes of the frames (`service/src/breaks.ts`). A film of 2 h 50 min takes the G1 about 20 s, while it plays.
-  - Tried on 14 recordings of about two hours: breaks of 2 to 12 minutes on commercial channels, none on M1 and Duna World. Cartoon Network looks like advertising all the time, so nothing is offered there.
+- [x] Skip advertising in recordings (programmes that are over): with OK, or by itself (a setting). Live TV is left alone.
+  - The first way, looking for still pictures, was too inconsistent and is gone. Now what is shown more than once counts as advertising: scene cuts are read from the frames' sizes and compared with the hours around on the same channel (`service/src/repeats.ts`).
+  - Tried on 15 recordings: 5 or 6 breaks of 3 to 11 minutes in films, none on M1 and Duna World, and none on Cartoon Network, which cuts too often to tell. More hours to compare with find more: the first breaks come after about 20 s on the G1, and get better for a minute.
   - [ ] Whether the breaks begin and end in the right place, by the owner: the picture is blank in screenshots.
-- Muting live advertising is left out. With only what is known at the time, a simulation on the same recordings muted 10 minutes of M1 without any advertising, and stayed silent about 24 s into the programme after a break.
 
 **Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
 - [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.

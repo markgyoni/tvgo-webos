@@ -1,11 +1,11 @@
-// Advertising breaks in what is watched afterwards. The service finds them while the programme plays; this skips them.
-// Live there is no telling soon enough: a break shows itself only after a minute or two.
+// Advertising breaks in recordings: programmes that are over. The service finds them while one plays; this skips them. Live TV is left alone.
 import { createEffect, createMemo, createRoot, createSignal, on, onCleanup } from 'solid-js';
 import type { Break } from '../../shared/api';
 import { api, log } from './api';
 import { breakAt } from './breakAt';
+import { clock } from './onair';
 import { ads } from './settings';
-import { behind, current, paused, picture, seek, showing, spot, target } from './watch';
+import { current, paused, picture, replaying, seek, showing, spot, target } from './watch';
 
 const FIRST = 3000, AGAIN = 10000;
 
@@ -27,7 +27,7 @@ export function skipAd(): void {
 /** `onSkip` runs when a break was skipped by itself. */
 export function startAds(onSkip: () => void): void {
   createRoot(() => {
-    const watched = createMemo(() => { const p = showing(); return ads() !== 'off' && behind() && picture() && p ? `${current()!.id}|${p.start}|${p.end}` : ''; });
+    const watched = createMemo(() => { const p = replaying(); return ads() !== 'off' && picture() && p && p.end <= clock() && showing() === p ? `${current()!.id}|${p.start}|${p.end}` : ''; });
     createEffect(on(watched, (key) => {
       setBreaks([]);
       skipped = [];
