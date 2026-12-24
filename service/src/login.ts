@@ -11,6 +11,8 @@ export interface Login {
   url(): Promise<string>;
   /** Accepts the final address of the login page, or a bare refresh token. */
   accept(text: string): Promise<void>;
+  /** Forgets the login and frees this device's place on the account. */
+  logout(): Promise<void>;
   token(): Promise<string>;
   account(fresh?: boolean): Promise<Account>;
   /** A call as the logged-in user; renews the token or re-adds the device when Telekom asks for it. */
@@ -110,6 +112,19 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
         throw e;
       }
       log('logged in');
+    },
+    async logout() {
+      // It has to work offline too, or when the device is already gone.
+      try { if (st.refresh_token) await call('/setting/devices/' + encodeURIComponent(st.device_id || ''), 'DEVICE_SETTINGS', 'REMOVE_DEVICE', {}, undefined, 'DELETE', true); } catch (e) { log('removing this device: ' + (e as Error).message); }
+      delete st.refresh_token;
+      delete st.access_token;
+      delete st.access_expires;
+      delete st.account;
+      delete st.account_at;
+      delete st.registered;
+      store.save();
+      onNewLogin();
+      log('logged out');
     },
     token,
     account,

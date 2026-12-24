@@ -1,5 +1,5 @@
 // Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
-//   node scripts/browsers.js [chromium version…]
+//   node scripts/browsers.js [chromium version…] [--only=watching|extras|recovery|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
 import { spawn } from 'node:child_process';
@@ -83,6 +83,7 @@ async function attach(b, page, begin, end) {
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode });
     },
+    type: (text) => send('Input.insertText', { text }),
     async until(what, expression, ms = 10000) {
       for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await run(expression)) return;
       throw new Error(`waited for: ${what}. ${errors.length ? 'Errors: ' + errors.join().slice(0, 400) : 'Screen says: ' + (await run('document.body.innerText')).slice(0, 200)}`);
@@ -205,7 +206,7 @@ async function watch(b) {
     await p.key('left'); await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('a programme to go on with', body('Félbehagyott műsor'));
     await p.key('right'); await p.until('it in focus', `${focus('.row')} && ${body('1 perc van hátra')} && $text('.about h1') === 'Félbehagyott műsor'`);
-    await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');
@@ -226,8 +227,68 @@ async function watch(b) {
   } catch (e) { await p.shot('FAILED').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
+/** Search, a reminder, the parental lock, the account's devices. */
+async function extras(b) {
+  const p = await open(b, 'en');
+  const down = async (n) => { for (let i = 0; i < n; i++) await p.key('down'); };
+  try {
+    await p.until('60 channels', listed(60));
+    await p.key('ok'); await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
+    await p.key('up'); await p.until('the list', focus('.row'));
+    await p.key('left'); await p.key('left'); await down(3); await p.key('ok');
+    await p.until('the search', body('Press OK and type'));
+    await p.key('right'); await p.until('the field', `${focus('.field')} && document.activeElement.readOnly`);
+    await p.key('ok'); await p.until('the field to take letters', `${focus('.field')} && !document.activeElement.readOnly`);
+    await p.type('különkiadás'); await p.key('ok');
+    await p.until('the results', `document.querySelectorAll('.found .row').length === 3 && ${focus('.row')} && document.activeElement.textContent.includes('Now')`);
+    await p.shot('search');
+    await p.key('up'); await p.until('the field again', focus('.field'));
+    await p.key('down'); await p.key('down'); await p.key('ok');
+    await p.until('the card', `${focus('.card')} && document.activeElement.textContent === 'Remind me'`);
+    await p.key('ok'); await p.until('the reminder', `document.activeElement.textContent === 'Remove reminder' && JSON.parse(localStorage.getItem('reminders')).length === 1`);
+    await p.key('back'); await p.until('it in the list', `${focus('.row')} && document.activeElement.textContent.includes('Reminder')`);
+    // Settings: subtitles, the lock, devices.
+    await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.until('the settings', body('Parental lock') + ' && ' + body('Telefon'));
+    await p.key('right'); await down(3); await p.key('right'); await p.key('right'); await p.key('ok');
+    await p.until('large subtitles', `document.documentElement.dataset.subtitles === 'large'`);
+    await p.key('down'); await p.key('left'); await p.key('left'); await p.key('right');
+    await p.run(`[...document.querySelectorAll('.choices button')].find((x) => x.textContent === '12+').focus()`);
+    await p.key('ok'); await p.until('the PIN pad', focus('.pad'));
+    for (const d of '9999') await p.key(d);
+    await p.until('the refusal', body('Wrong PIN') + ` && localStorage.getItem('lockAge') !== '12'`);
+    for (const d of '1234') await p.key(d);
+    await p.until('the lock', `localStorage.getItem('lockAge') === '12' && !document.querySelector('.pin') && ${body('Programmes without a rating')}`);
+    await p.shot('settings-lock');
+    const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
+    if (cut) throw new Error('text does not fit: ' + cut);
+    // The picture in the corner is locked too, and asks once the menu is closed.
+    await p.until('the picture to stop', `document.querySelector('video').readyState === 0`);
+    await p.key('back'); await p.key('back');
+    await p.until('the PIN pad', `${focus('.pad')} && ${body('behind the parental lock')}`);
+    await p.shot('pin');
+    await p.key('back'); await p.until('the hint', body('Press OK to enter the PIN'));
+    await p.key('ok'); await p.until('the pad again', focus('.pad'));
+    // With the pad's own buttons: 1, 2, 3, 4.
+    await p.key('ok'); await p.key('right'); await p.key('ok'); await p.key('right'); await p.key('ok');
+    await p.key('left'); await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.until('the picture', `!document.querySelector('.pin') && document.querySelector('video').currentTime > 0.3`);
+    await p.key('channelUp'); await p.until('the next channel to be locked', focus('.pad'));
+    await p.key('back');
+    // It survives a restart, and a reminder comes up by itself.
+    await p.run(`localStorage.setItem('reminders', JSON.stringify([{ channel: '9', start: Date.now() - 1000, end: Date.now() + 600000, title: 'Starting show' }]))`);
+    await p.run(`localStorage.setItem('lockAge', '16')`);
+    await p.run(`location.reload()`);
+    await p.until('the reminder', `!!document.body && ${body('Starting show')} && !!document.activeElement.closest('.dialog')`);
+    await p.shot('reminder');
+    await wait(1100); await p.key('ok');
+    await p.until('its channel', `$text('.banner .number') === '9' && document.querySelector('video').currentTime > 0.3 && localStorage.getItem('reminders') === '[]' && document.documentElement.dataset.subtitles === 'large'`);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-extras').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
 /** Telekom goes away while a channel starts, and comes back. */
-async function recover(b, tell, gathered) {
+async function recover(b, tell, gathered, last) {
   const p = await open(b, 'en');
   try {
     await p.until('60 channels', listed(60));
@@ -241,6 +302,20 @@ async function recover(b, tell, gathered) {
     await gathered();
     tell('up');
     await p.until('the picture to come back', `!document.querySelector('.notice') && document.querySelector('video').currentTime > 0.3`, 20000);
+    // Logging out: one browser does it for all, because they share the login.
+    await gathered();
+    if (last) {
+      await p.key('up'); await p.until('the list', focus('.row'));
+      await p.key('left'); await p.key('left'); for (let i = 0; i < 4; i++) await p.key('down');
+      await p.key('ok'); await p.until('the settings', body('Telefon'));
+      await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent.includes('Telefon')).focus()`);
+      await p.key('ok'); await p.until('the question', `${focus('.dialog')} && document.activeElement.textContent === 'Cancel'`);
+      await p.key('left'); await p.key('ok'); await p.until('the device to go', `!document.querySelector('.dialog') && !${body('Telefon')}`);
+      await p.run(`[...document.querySelectorAll('.settings button')].pop().focus()`);
+      await p.key('ok'); await p.until('the question', focus('.dialog'));
+      await p.key('left'); await p.key('ok');
+      await p.until('the login code', `/^\\d{6}$/.test($text('.code')) && !document.querySelector('.menu') && document.querySelector('video').readyState === 0`);
+    }
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-recover').catch(() => undefined); throw e; } finally { await p.close(); }
 }
@@ -266,8 +341,9 @@ async function withService(args, job) {
   try { return await job((line) => s.stdin.write(line + '\n')); } finally { s.kill(); writeFileSync(join(root, 'dist', log), out); }
 }
 
-const only = process.argv.slice(2).map(Number);
+const only = process.argv.slice(2).map(Number).filter(Boolean);
 const chosen = process.argv.includes('--simulator') ? [{ tv: 'webOS 26 Simulator', chromium: 'simulator', simulator: true }] : BROWSERS.filter((b) => !only.length || only.includes(b.chromium));
+const part = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7), wanted = (name) => !part || part === name;
 let failed = false;
 const all = (name, job) => Promise.all(chosen.map(async (b) => {
   try { await job(b); console.log(`ok      ${b.tv} (Chromium ${b.chromium}) ${name}`); } catch (e) { failed = true; console.log(`FAILED  ${b.tv} (Chromium ${b.chromium}) ${name}: ${e.stack}`); }
@@ -275,15 +351,16 @@ const all = (name, job) => Promise.all(chosen.map(async (b) => {
 // Together: they share one service, but each plays by itself.
 // Playing the test stream crashes LG's Simulator (1.5.0), which has no DRM for real channels either: there every channel is refused.
 const simulator = process.argv.includes('--simulator');
-await withService(simulator ? ['--no-stream'] : [], () => all(simulator ? 'menus' : 'watching', watch));
+if (wanted('watching')) await withService(simulator ? ['--no-stream'] : [], () => all(simulator ? 'menus' : 'watching', watch));
 if (!simulator) {
+  if (wanted('extras')) await withService(['--pin'], () => all('extras', extras));
   // All browsers share the service, so they wait for each other before it goes away and before it comes back.
-  await withService([], (tell) => {
+  if (wanted('recovery')) await withService([], (tell) => {
     let waiting = [], left = chosen.length;
     const check = () => { if (waiting.length >= left) { waiting.forEach((ok) => ok()); waiting = []; } };
     const gathered = () => new Promise((ok) => { waiting.push(ok); check(); });
-    return all('recovery', (b) => recover(b, tell, gathered).finally(() => { left--; check(); }));
+    return all('recovery', (b) => recover(b, tell, gathered, b === chosen[0]).finally(() => { left--; check(); }));
   });
 }
-await withService(['--login'], () => all('login', login));
+if (wanted('login')) await withService(['--login'], () => all('login', login));
 process.exit(failed ? 1 : 0);

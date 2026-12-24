@@ -2,7 +2,8 @@
 import { batch, createSignal } from 'solid-js';
 import type { Channel, Programme } from '../../shared/api';
 import { api, log } from './api';
-import { airing, clock } from './onair';
+import { canLock, isLocked, open } from './lock';
+import { airing, clock, loadOnAir } from './onair';
 import { createPlayer, explain, type Player, type Spot, type Track, type Tracks } from './player';
 import { type Problem, retryDelay, Watchdog } from './recover';
 import { lastChannel } from './settings';
@@ -27,10 +28,12 @@ export const [paused, setPaused] = createSignal(false);
 export const [spot, setSpot] = createSignal<Spot | null>(null);
 /** Where winding is going to, until the picture is there. */
 export const [target, setTarget] = createSignal<number | null>(null);
+/** What the parental lock keeps from playing: the current channel's programme that began then. */
+export const [locked, setLocked] = createSignal<{ start: number } | null>(null);
 export const [now, setNow] = createSignal(Date.now());
 
 let player: Player | null = null;
-let retry = 0, failures = 0, started = 0;
+let retry = 0, failures = 0, started = 0, attempts = 0;
 let running = false; // the picture should be moving
 let failing = false; // this start has already failed: later errors belong to the same trouble
 let position: number | null = null; // where to go on after trouble, in a programme that is replayed
@@ -51,12 +54,41 @@ function fail(p: Problem): void {
   });
 }
 
+/** What is about to play, with its rating. */
+async function programmeOf(channel: Channel, replay: Programme | null): Promise<Programme | undefined> {
+  if (!replay) {
+    if (!airing(channel.id, Date.now())) await loadOnAir();
+    return airing(channel.id, Date.now());
+  }
+  if (replay.rating) return replay;
+  // One from the list of positions says nothing about its rating.
+  return api.guide(replay.start, replay.start + 1).then((d) => d[channel.id]?.find((p) => p.start === replay.start) || replay, () => replay);
+}
+function lock(programme: Programme | undefined): void {
+  halt();
+  batch(() => { setLocked({ start: programme?.start || 0 }); setSpot(null); setPicture(''); setProblem(null); });
+}
+/** The PIN was right. */
+export function unlock(): void {
+  const channel = current(), l = locked();
+  if (!channel || !l) return;
+  open(channel, l.start);
+  setPicture(null);
+  void attempt();
+}
+
 async function attempt(): Promise<void> {
-  const channel = current(), replay = replaying();
+  const channel = current(), replay = replaying(), mine = ++attempts;
   clearTimeout(retry);
   retry = 0;
   if (!channel) return;
   failing = running = false;
+  if (canLock(channel)) {
+    const programme = await programmeOf(channel, replay);
+    if (mine !== attempts) return;
+    if (isLocked(channel, programme)) return lock(programme);
+  }
+  setLocked(null);
   try {
     const size = await player!.start(channel, replay && { programme: replay, at: position ?? replay.start });
     if (size === null) return;
@@ -102,6 +134,7 @@ export function play(channel: Channel, programme: Programme | null = null, at: n
     setTarget(null);
     setPicture(null);
     setProblem(null);
+    setLocked(null);
     setTracks({ audio: [], subtitles: [] });
     changed();
   });
@@ -118,7 +151,7 @@ export function showing(): Programme | undefined {
 export const behind = (): boolean => { const s = spot(); return !!replaying() || (!!s && s.to - s.at > 30000); };
 
 export function hold(on: boolean): void {
-  if (!current() || on === paused()) return;
+  if (!current() || locked() || on === paused()) return;
   setPaused(on);
   if (on) { player!.pause(); savePosition(); return; }
   const until = player!.until();
@@ -171,12 +204,19 @@ export const sleepSoon = (): boolean => { const at = sleepAt(); return at !== nu
 export const sleepLeft = (): number | null => { const at = sleepAt(); return at === null ? null : Math.max(1, Math.ceil((at - now()) / MINUTE)); };
 
 function halt(): void {
+  attempts++;
   savePosition();
   clearTimeout(retry);
   retry = 0;
   running = false;
   failing = true; // errors from the stream being closed are no news
   player!.stop();
+}
+
+/** Stops everything, as after logging out. */
+export function quit(): void {
+  halt();
+  batch(() => { setCurrent(null); setPrevious(null); setReplaying(null); setPaused(false); setSpot(null); setPicture(null); setProblem(null); setLocked(null); });
 }
 
 /** `onChange` runs when a channel is chosen or starts; `onLogin` when Telekom asks to log in again. */
@@ -209,7 +249,10 @@ export async function startWatching(video: HTMLVideoElement, onChange: () => voi
     if (running) {
       look();
       if (time - savedAt > SAVE_EVERY && !paused()) savePosition();
-    }
+      // The next programme on a channel can be one for the lock.
+      const programme = showing();
+      if (programme && isLocked(current()!, programme)) lock(programme);
+    } else if (locked() && current() && !isLocked(current()!, replaying() || airing(current()!.id, time))) void attempt();
     if (running && failures && time - started > SETTLED) failures = 0;
   }, 1000);
   window.addEventListener('online', () => { if (retry) void attempt(); });

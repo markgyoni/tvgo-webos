@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { Channel, PlayRequest, Position, Programme, Stream } from '../../shared/api';
+import { Channel, Device, Found, PlayRequest, Position, Programme, Stream } from '../../shared/api';
 import { createEngine, Engine } from '../src/engine';
 import { freshFor } from '../src/guide';
 import { mask } from '../src/log';
@@ -193,6 +193,38 @@ test('saves how far a programme was watched', true, async ({ fake }) => {
   await call(HERE + '/api/forget', JSON.stringify({ id: p!.id }));
   assert.deepStrictEqual(await list(), []);
   assert.strictEqual(fake.bookmarks.length, 2);
+});
+
+test('finds programmes by their title', true, async () => {
+  const found: Found[] = (await call(`${HERE}/api/search?text=${encodeURIComponent('különkiadás')}`)).json;
+  const days = found.map((f) => `${f.channel} ${Math.round((f.programme.start - Date.now()) / DAY)}`);
+  assert.deepStrictEqual(days, ['4 0', '2 1', '2 -1'], 'on now, then coming, then watchable afterwards');
+  assert.strictEqual(found[0]!.programme.title, 'Különkiadás');
+  // From the guide too, whatever the accents.
+  const news: Found[] = (await call(`${HERE}/api/search?text=hirado`)).json;
+  assert.ok(news.length > 10 && news.every((f) => f.programme.title === 'Híradó' && f.programme.end > Date.now()));
+  assert.deepStrictEqual((await call(`${HERE}/api/search?text=nothing`)).json, []);
+});
+
+test('checks the parental lock PIN', true, async ({ fake }) => {
+  assert.strictEqual((await call(HERE + '/api/parental')).json.pin, false);
+  fake.pin = '1234';
+  assert.strictEqual((await call(HERE + '/api/parental')).json.pin, true);
+  assert.strictEqual((await call(HERE + '/api/pin', '{"pin":"1234"}')).json.right, true);
+  assert.strictEqual((await call(HERE + '/api/pin', '{"pin":"4321"}')).json.right, false);
+});
+
+test('lists and removes devices, and logs out', true, async ({ fake, play, state }) => {
+  const list = async (): Promise<Device[]> => (await call(HERE + '/api/devices')).json;
+  assert.deepStrictEqual((await list()).map((d) => [d.name, d.current]), [['Tévé', true], ['Telefon', false]]);
+  await call(HERE + '/api/remove-device', '{"id":"phone"}');
+  assert.strictEqual((await list()).length, 1);
+  await play('3');
+  assert.strictEqual((await call(HERE + '/api/logout', '{}')).status, 200);
+  assert.deepStrictEqual(fake.seen.open, []);
+  assert.deepStrictEqual(fake.devices.map((d) => d.id), ['box']);
+  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, false);
+  assert.strictEqual(JSON.stringify(state()).indexOf('eyJ'), -1, 'no token is left');
 });
 
 test('a stop during a start leaves no session open', true, async ({ fake, play }) => {

@@ -3,8 +3,8 @@ import { Show } from 'solid-js';
 import { t } from './i18n';
 import { Bar } from './Channels';
 import { following, hour } from './onair';
-import { banner, controls, menu, message, typed } from './state';
-import { current, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
+import { banner, controls, menu, message, pinAsked, typed } from './state';
+import { current, locked, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
 
 export function ChannelLine() {
   const now = showing, next = () => (replaying() ? undefined : following(current()!.id, spot()?.at));
@@ -45,6 +45,10 @@ export function Notice() {
       <Show when={p().retrying}><p class="again">{t('retrying')}</p></Show>
     </div>}
   </Show>;
+}
+
+export function Locked() {
+  return <Show when={locked() && !pinAsked() && !menu()}><div class="notice calm">{t('lockedHint')}</div></Show>;
 }
 
 export function Paused() {

@@ -12,6 +12,9 @@ const CONSTS = ['BFF_BASE_URL', 'NATCO_KEY', 'CMS_CONFIGURATION_API_KEY', 'APP_V
 export type Params = Record<string, string>;
 export interface Telekom {
   base: string;
+  deviceId(): string;
+  /** The key that the parental lock's PIN is encrypted with. */
+  pinKey(): Promise<string>;
   /** With a body it is a POST, unless another method is given. */
   bff(path: string, flow: string, step: string, params?: Params, token?: string, account?: Account, body?: unknown, method?: string): Promise<Answer>;
 }
@@ -36,8 +39,8 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
   const st = store.data;
 
   /** Reads the keys that Telekom's web page gives its own client. */
-  async function bootstrap(): Promise<Record<string, string>> {
-    if (st.consts && st.device_id && Date.now() - (st.config_at || 0) < DAY) return st.consts;
+  async function bootstrap(fresh?: boolean): Promise<Record<string, string>> {
+    if (!fresh && st.consts && st.device_id && Date.now() - (st.config_at || 0) < DAY) return st.consts;
     const r = await http.request('GET', base + '/epg');
     if (r.status >= 400) throw new EngineError('telekom', 'Startup page: HTTP ' + r.status);
     const cookies: Record<string, string> = {};
@@ -51,6 +54,8 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
       consts[k] = v;
     });
     st.consts = consts;
+    const key = r.text().match(/"rsaPublicKey"\s*:\s*"([^"]+)"/);
+    if (key) st.pin_key = key[1]!.replace(/\\u002F|\\\//g, '/');
     st.device_id = st.device_id || cookies.deviceId || uuid();
     st.session_id = cookies.sessionId || st.session_id || uuid();
     st.device_uuid = st.device_uuid || uuid();
@@ -62,7 +67,13 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
 
   return {
     base,
-    async bff(path, flow, step, params, token, account, body, method = 'POST') {
+    deviceId: () => st.device_id || '',
+    async pinKey() {
+      if (!st.pin_key) await bootstrap(true);
+      if (!st.pin_key) throw new EngineError('telekom', 'Startup page has no PIN key');
+      return st.pin_key;
+    },
+    async bff(path, flow, step, params, token, account, body, method) {
       const c = await bootstrap(), tracking = uuid(), at = String(Date.now());
       const h: Record<string, string> = {
         Accept: 'application/json, text/plain, */*', Origin: base, Referer: base + '/',
@@ -82,9 +93,9 @@ export function createTelekom(http: Http, store: Store, log: Log, base: string):
       }
       const q = new URLSearchParams(Object.assign({ natco_key: c.NATCO_KEY!, app_language: 'hu', natco_code: 'hu' }, params));
       const url = c.BFF_BASE_URL + path + '?' + q;
-      if (body === undefined) return http.request('GET', url, { headers: h });
+      if (body === undefined) return http.request(method || 'GET', url, { headers: h });
       h['Content-Type'] = 'application/json';
-      return http.request(method, url, { headers: h, body: JSON.stringify(body) });
+      return http.request(method || 'POST', url, { headers: h, body: JSON.stringify(body) });
     },
   };
 }

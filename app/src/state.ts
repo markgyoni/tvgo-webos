@@ -1,16 +1,17 @@
 // What is on screen, and what the remote does while watching.
-import { batch, createSignal } from 'solid-js';
+import { batch, createMemo, createRoot, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import type { Channel, Position, Programme, Status } from '../../shared/api';
 import { api, leave, log, startService } from './api';
 import type { Text } from './i18n';
 import type { Key } from './nav';
+import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
 import { lastChannel } from './settings';
-import { behind, current, hold, paused, play, previous, setProblem, sleepIn, sleepSoon, startWatching, wind } from './watch';
+import { behind, current, hold, locked, paused, play, previous, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
-export type Menu = 'channels' | 'guide' | 'continue' | 'settings';
+export type Menu = 'channels' | 'guide' | 'continue' | 'search' | 'settings';
 export type Picker = 'audio' | 'subtitles' | 'sleep';
 
 /** A signal that goes back to empty after a while. */
@@ -42,6 +43,23 @@ export const [controls, setControls] = fading<true>(10000);
 export const [picker, setPicker] = createSignal<Picker | null>(null);
 const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;
+/** A question to answer with yes or no. */
+export const [question, setQuestion] = createSignal<{ text: Text; about?: string; name: Text; yes: () => void } | null>(null);
+
+/** Shows the pad for the PIN. */
+export interface PinAsked { reason: Text; right: () => void; back: () => void }
+const [forSettings, setForSettings] = createSignal<PinAsked | null>(null);
+/** The programme whose lock the viewer has left closed. */
+const [leftClosed, setLeftClosed] = createSignal<object | null>(null);
+export const pinAsked = createRoot(() => createMemo((): PinAsked | null => {
+  const l = locked();
+  if (forSettings()) return forSettings();
+  if (!l || menu() || loggingIn() || leftClosed() === l) return null;
+  return { reason: 'pinNeeded', right: unlock, back: () => setLeftClosed(l) };
+}));
+export function askPin(then: () => void): void {
+  setForSettings({ reason: 'pinToChange', right: () => { setForSettings(null); then(); }, back: () => setForSettings(null) });
+}
 
 let loadedAt = 0;
 /** Favourites and the order may have been changed in Telekom's own app. */
@@ -81,6 +99,19 @@ export function goOnWith(p: Position): void {
   play(channel, programme, leftAt(p.channel, p.start));
 }
 
+/** Shows what is on a channel now. */
+export function watchLive(channel: Channel): void {
+  setMenu(null);
+  if (channel.id !== current()?.id || behind()) play(channel);
+}
+export async function logout(): Promise<void> {
+  quit();
+  try { await api.logout(); } catch (e) { log('logout: ' + (e as Error).message); return void setProblem({ ...explain(e), retrying: false }); }
+  setChannels([]);
+  setPositions([]);
+  login();
+}
+
 function login(): void { batch(() => { setMenu(null); closeControls(); setLoggingIn(true); }); }
 
 /** Loads the channels and goes on with the last one. */
@@ -91,6 +122,7 @@ export async function enter(): Promise<void> {
     const list = await api.channels();
     loadedAt = Date.now();
     void loadOnAir();
+    loadPin();
     batch(() => { setChannels(list); setLoggingIn(false); setProblem(null); });
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
     const last = list.find((c) => c.id === lastChannel.get());
@@ -164,6 +196,7 @@ export function onKey(key: Key, layered: boolean): void {
     return;
   }
   if (layered) return;
+  if (locked() && key === 'ok') return void setLeftClosed(null);
   if (key === 'back') return leave();
   if (key === 'ok' || key === 'right') return setControls(true);
   openMenu();
@@ -172,5 +205,6 @@ export function onKey(key: Key, layered: boolean): void {
 /** A click beside everything: closes what is open, or shows the buttons. */
 export function onPictureClick(): void {
   if (loggingIn() || !channels().length) return;
+  if (locked() && !menu()) return void setLeftClosed(null);
   if (menu()) { if (current()) setMenu(null); } else if (controls()) closeControls(); else setControls(true);
 }

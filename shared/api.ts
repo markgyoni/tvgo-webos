@@ -30,4 +30,8 @@ export interface Position {
   programme: string;
   seconds: number; runtime: number;
 }
+/** A programme found by its title. */
+export interface Found { channel: string; programme: Programme }
+/** A device logged in to the account. */
+export interface Device { id: string; name: string; current: boolean }
 export interface Failure { error: string; code: string; needLogin: boolean }

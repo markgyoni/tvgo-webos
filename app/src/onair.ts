@@ -9,15 +9,17 @@ const AHEAD = 180 * MINUTE, BEHIND = 60 * MINUTE, REFRESH = 10 * MINUTE;
 const [programmes, setProgrammes] = createSignal<Record<string, Programme[]>>({});
 /** Now, to a third of a minute: what depends on it is drawn again only then. */
 export const [clock, setClock] = createSignal(Date.now());
-let at = 0, loading = false;
+let at = 0, loading: Promise<void> | null = null;
 
-export async function loadOnAir(): Promise<void> {
+export function loadOnAir(): Promise<void> {
   const now = Date.now();
-  if (loading || document.hidden || now - at < REFRESH) return;
-  loading = true;
+  if (loading) return loading;
+  if (document.hidden || now - at < REFRESH) return Promise.resolve();
   // Without a guide the channels still play.
-  try { setProgrammes(await api.guide(now - BEHIND, now + AHEAD)); at = now; } catch (e) { log('on air: ' + (e as Error).message); }
-  loading = false;
+  loading = api.guide(now - BEHIND, now + AHEAD)
+    .then((d) => { setProgrammes(d); at = now; }, (e: Error) => log('on air: ' + e.message))
+    .then(() => { loading = null; });
+  return loading;
 }
 export function startClock(): void {
   setInterval(() => { setClock(Date.now()); if (at) void loadOnAir(); }, MINUTE / 3);

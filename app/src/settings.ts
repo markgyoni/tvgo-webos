@@ -21,6 +21,14 @@ export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? '
 export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'light'], 'dark');
 export const [quality, setQuality] = remembered<Quality>('quality', ['fullHd', 'hd'], 'fullHd');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
+export type SubtitleSize = 'small' | 'normal' | 'large';
+export const [subtitleSize, setSubtitleSize] = remembered<SubtitleSize>('subtitleSize', ['small', 'normal', 'large'], 'normal');
+/** The parental lock: programmes from this age on ask for the PIN. */
+export type LockAge = 'off' | '6' | '12' | '16' | '18';
+export const [lockAge, setLockAge] = remembered<LockAge>('lockAge', ['off', '6', '12', '16', '18'], 'off');
+export const [lockUnrated, setLockUnrated] = remembered<'lock' | 'allow'>('lockUnrated', ['lock', 'allow'], 'lock');
+/** Whether the account has a PIN, as Telekom said last. */
+export const [hasPin, setHasPin] = remembered<'yes' | 'no' | 'unknown'>('hasPin', ['yes', 'no', 'unknown'], 'unknown');
 
 const note = (key: string) => ({
   get: (): string | null => { try { return localStorage.getItem(key); } catch (e) { return null; } },
@@ -28,5 +36,6 @@ const note = (key: string) => ({
 });
 // The demo's key, so the last channel carries over.
 export const lastChannel = note('last');
+export const remindersNote = note('reminders');
 /** Languages chosen last; empty subtitles mean off. */
 export const preferred = { audio: note('audio'), subtitles: note('subtitles') };

@@ -4,14 +4,16 @@ import { Login } from './Login';
 import { Menu } from './Menu';
 import { startNav } from './nav';
 import { Controls } from './Controls';
-import { Banner, Message, Notice, Paused, Radio, SleepSoon, Typed } from './Overlays';
-import { language, theme } from './settings';
+import { Dialogs } from './Dialogs';
+import { Banner, Locked, Message, Notice, Paused, Radio, SleepSoon, Typed } from './Overlays';
+import { language, subtitleSize, theme } from './settings';
 import { begin, controls, loggingIn, menu, onKey, onPictureClick, onUse } from './state';
 import './style.css';
 
 function App() {
   let video!: HTMLVideoElement;
   createEffect(() => { document.documentElement.dataset.theme = theme(); });
+  createEffect(() => { document.documentElement.dataset.subtitles = subtitleSize(); });
   createEffect(() => { document.documentElement.lang = language(); });
   onMount(() => { startNav(onUse, onKey); void begin(video); });
   return <>
@@ -22,10 +24,12 @@ function App() {
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
     <Notice />
+    <Locked />
     <Paused />
     <Message />
     <SleepSoon />
     <Typed />
+    <Dialogs />
   </>;
 }
 

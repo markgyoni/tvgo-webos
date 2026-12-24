@@ -1,4 +1,4 @@
-import { APP_ID, Channel, Failure, LoginPage, PlayRequest, PORT, Position, Programme, Status, Stream } from '../../shared/api';
+import { APP_ID, Channel, Device, Failure, Found, LoginPage, PlayRequest, PORT, Position, Programme, Status, Stream } from '../../shared/api';
 
 export const SERVICE = `http://127.0.0.1:${PORT}`;
 
@@ -28,6 +28,12 @@ export const api = {
   positions: () => call<Position[]>('positions'),
   savePosition: (p: { channel: string; programme: string; start: number; end: number; seconds: number; runtime: number }) => call<object>('position', p),
   forgetPosition: (id: string) => call<object>('forget', { id }),
+  search: (text: string) => call<Found[]>('search?text=' + encodeURIComponent(text)),
+  devices: () => call<Device[]>('devices'),
+  removeDevice: (id: string) => call<object>('remove-device', { id }),
+  parental: () => call<{ pin: boolean }>('parental'),
+  checkPin: (pin: string) => call<{ right: boolean }>('pin', { pin }),
+  logout: () => call<object>('logout', {}),
   stop: () => call<object>('stop', {}),
 };
 

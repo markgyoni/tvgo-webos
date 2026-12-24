@@ -90,8 +90,11 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [ ] A position seen in Telekom's own app, and the reverse.
 - *Done when:* a position saved here appears in Telekom's app, and the reverse.
 
-**Stage 6: Search, reminders and settings**
-- Guide search, reminders while the app is open, parental lock with your Telekom PIN, subtitle size, device list, logout.
+**Stage 6: Search, reminders and settings** (built, 2026-12-24)
+- [x] Guide search, reminders while the app is open, parental lock with your Telekom PIN, subtitle size, device list, logout.
+- [x] Search tried with Telekom on the G1, and the device list read.
+- [ ] The PIN with Telekom: the account has none, so the lock has only run against the stand-in.
+- [ ] The TV's own keyboard, and logging out with Telekom.
 - *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
 
 **Stage 7: Release 1.0**
