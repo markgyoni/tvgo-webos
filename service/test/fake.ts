@@ -1,5 +1,5 @@
-// The engine against the stand-in, on the app's usual port: node dist/test/fake.cjs [--login]
-// With --login it starts logged out, to try the login page.
+// The engine against the stand-in, on the app's usual port: node dist/test/fake.cjs [--login] [--no-stream]
+// With --login it starts logged out, to try the login page; with --no-stream it refuses every channel.
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -7,6 +7,7 @@ import { createEngine } from '../src/engine';
 import { startFake } from './fakeTelekom';
 
 startFake().then((fake) => {
+  fake.refuse = process.argv.indexOf('--no-stream') >= 0;
   const stateFile = path.join(os.tmpdir(), `tvgo-fake-${process.pid}.json`);
   if (process.argv.indexOf('--login') < 0) fs.writeFileSync(stateFile, JSON.stringify({ refresh_token: fake.refresh }));
   const engine = createEngine({ stateFile, certs: path.join(__dirname, '../service/certs'), print: true, base: fake.url, amp: fake.url + '/' });

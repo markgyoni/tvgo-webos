@@ -4,12 +4,12 @@ Unofficial Magyar Telekom TV GO player for LG webOS TVs, used with the owner's o
 
 ## Status
 
-`ROADMAP.md` holds the agreed stack (SolidJS 1.9, TypeScript, Vite), supported TVs (webOS 6 to 26) and stages. Read it before starting work, and tick off stages there. Stage 0 is done except for LG's Simulators and a try on a Developer Mode TV.
+`ROADMAP.md` holds the agreed stack (SolidJS 1.9, TypeScript, Vite), supported TVs (webOS 6 to 26) and stages. Read it before starting work, and tick off stages there. Stage 0 is done except for the webOS 22 to 25 Simulators and a try on a Developer Mode TV.
 
 ## Commands
 
 - `pnpm check`: types, unit tests, build, webOS 6 compatibility check, and the service's tests on every TV's Node version.
-- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. Screenshots go to `dist/shots/`. Needs port 47810 free.
+- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. Screenshots go to `dist/shots/`. Needs port 47810 free. `--simulator` uses LG's webOS 26 Simulator instead, unzipped into `~/.cache/tvgo-webos/simulator-26`; it has no playback test, because the test stream crashes it.
 - `pnpm dev:service` with `pnpm dev`: the app in a computer's browser against a stand-in for Telekom. `node dist/test/fake.cjs --login` starts logged out.
 - `node scripts/nodes.js --guest`: checks the real Telekom calls that need no login, on every Node version.
 - `bash scripts/tv.sh install|launch|close|log`: the rooted TV, over SSH (override with `TV=` and `KEY=`), or a Developer Mode TV with `DEVICE=<ares name>`. `install` builds first and keeps the login.

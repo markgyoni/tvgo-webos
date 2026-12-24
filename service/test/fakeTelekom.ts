@@ -16,12 +16,14 @@ export interface Fake {
   once: Record<string, { status?: number; body: unknown }>;
   /** Milliseconds that opening a stream takes. */
   slowRoll: number;
+  /** Refuses every channel, as if none were in the subscription. */
+  refuse: boolean;
   stop(): void;
 }
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
     const u = new URL((req.url || '/').replace(/^\/+/, '/'), fake.url), q = u.searchParams, path = u.pathname;
@@ -72,6 +74,7 @@ export function startFake(port = 0): Promise<Fake> {
         }
         case '/v1/client/registrations': fake.seen.registrations++; return amp({});
         case '/v1/client/roll':
+          if (fake.refuse) return json({ result: 'failure', response: { code: '3097', message: 'refused' } });
           return void setTimeout(() => {
             fake.seen.open.push(q.get('sessionId')!);
             amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd', package_type: 'DASH', beacon_interval: 240 });

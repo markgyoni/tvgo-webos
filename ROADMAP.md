@@ -57,7 +57,8 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [x] Keep the login when the app is updated. Tried on the G1: an update leaves `state.json` alone; only removing the app deletes it.
 - [x] Set up the tests for every Node version.
 - [ ] Make the install, log and launch scripts work over Developer Mode as well as root. Written (`DEVICE=<name>`), but not tried on a Developer Mode TV.
-- [ ] Install the Simulators and open the app on each. Waiting for the owner to accept LG's SDK licence.
+- [x] Open the app in LG's Simulator: menus, settings, both themes and languages, and login work in webOS 26. Playing Shaka's test stream crashes the Simulator itself.
+- [ ] The same in the webOS 22 to 25 Simulators, which aren't downloaded. Their Chromium versions pass `pnpm test:browsers`.
 - *Done when:* the new app does everything the demo does, in both themes and languages, and the interface opens on every Simulator.
 
 **Stage 1: Solid player**
