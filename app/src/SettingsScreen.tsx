@@ -4,7 +4,7 @@ import { api, log } from './api';
 import { t, type Text } from './i18n';
 import { loadPin } from './lock';
 import { hasPin, language, lockAge, lockUnrated, quality, setLanguage, setLockAge, setLockUnrated, setQuality, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
-import { askPin, logout, setMessage, setQuestion, status } from './state';
+import { askPin, logout, setChecking, setMessage, setQuestion, status } from './state';
 import { restart } from './watch';
 
 export function Settings() {
@@ -39,6 +39,10 @@ export function Settings() {
     <section>
       <h2>{t('account')}</h2>
       <div class="choices"><button data-nav onClick={() => setQuestion({ text: 'logoutSure', name: 'logout', yes: () => void logout() })}>{t('logout')}</button></div>
+    </section>
+    <section>
+      <h2>{t('about')}</h2>
+      <div class="choices"><button data-nav onClick={() => setChecking(true)}>{t('check')}</button></div>
     </section>
     <p class="small">{t('version')} {status()?.version}</p>
   </div>;

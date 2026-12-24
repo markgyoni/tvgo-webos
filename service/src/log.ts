@@ -10,10 +10,15 @@ export function mask(text: string): string {
 }
 
 export type Log = (message: unknown) => void;
+export interface Journal extends Log {
+  /** The last lines that tell of trouble, the newest first. */
+  troubles(): string[];
+}
+const TROUBLE = /error|trouble|fail|refused|not |no full hd|no widevine|HTTP [45]\d\d|timed? ?out/i, SHOWN = 10;
 
-export function createLog(file?: string, print?: boolean): Log {
+export function createLog(file?: string, print?: boolean): Journal {
   const lines: string[] = [];
-  return (message) => {
+  const log = (message: unknown) => {
     const line = new Date().toISOString() + ' ' + mask(String(message));
     lines.push(line);
     if (lines.length > KEPT) lines.shift();
@@ -22,4 +27,5 @@ export function createLog(file?: string, print?: boolean): Log {
     }
     if (print) console.log(line);
   };
+  return Object.assign(log, { troubles: () => lines.filter((l) => TROUBLE.test(l)).slice(-SHOWN).reverse().map((l) => l.slice(0, 220)) });
 }

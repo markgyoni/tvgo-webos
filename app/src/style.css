@@ -155,6 +155,16 @@ p.device { background: none; }
 .login .scan { width: 480px; text-align: center; }
 .login svg { display: block; width: 480px; height: 480px; margin-bottom: 24px; border-radius: 24px; background: #fff; }
 
+.login button, .check button { padding: 0 48px; height: 84px; border-radius: 16px; background: var(--raised); }
+.login button:focus, .check button:focus { background: var(--accent); }
+.check { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 48px 80px; background: var(--page); z-index: 2; }
+.check h1 { font-size: 48px; font-weight: bold; }
+.check h2 { margin: 24px 0 8px; font-size: 30px; color: var(--quiet); }
+.facts { margin-top: 16px; font-size: 28px; }
+.facts span { display: inline-block; width: 280px; color: var(--quiet); }
+.troubles { height: 400px; overflow: hidden; font-size: 22px; line-height: 32px; word-break: break-all; }
+.check button { position: absolute; right: 80px; top: 40px; }
+
 .banner { position: absolute; left: 80px; right: 80px; bottom: 60px; padding: 28px 44px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
 .line { height: 76px; display: flex; align-items: center; font-size: 40px; }
 .line .number { margin-right: 32px; opacity: .7; }

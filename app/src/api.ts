@@ -33,6 +33,7 @@ export const api = {
   removeDevice: (id: string) => call<object>('remove-device', { id }),
   parental: () => call<{ pin: boolean }>('parental'),
   checkPin: (pin: string) => call<{ right: boolean }>('pin', { pin }),
+  troubles: () => call<string[]>('troubles'),
   logout: () => call<object>('logout', {}),
   stop: () => call<object>('stop', {}),
 };
@@ -46,8 +47,8 @@ interface Bridge { onservicecallback: (answer: string) => void; call(uri: string
 declare global {
   interface Window {
     PalmServiceBridge?: new () => Bridge;
-    webOSSystem?: { platformBack?(): void };
-    PalmSystem?: { platformBack?(): void };
+    webOSSystem?: { platformBack?(): void; deviceInfo?: string };
+    PalmSystem?: { platformBack?(): void; deviceInfo?: string };
   }
 }
 

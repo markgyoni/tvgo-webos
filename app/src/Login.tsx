@@ -4,7 +4,7 @@ import { api, leave } from './api';
 import { t } from './i18n';
 import { useLayer } from './nav';
 import { explain } from './player';
-import { enter } from './state';
+import { enter, setChecking } from './state';
 import { setProblem } from './watch';
 
 /** One path for all dark squares: sharp at any size. */
@@ -43,6 +43,7 @@ export function Login() {
           <p class="big">{p().address}</p>
           <p>{t('loginCode')}</p>
           <p class="big code">{p().code}</p>
+          <button data-nav onClick={() => setChecking(true)}>{t('check')}</button>
         </div>
         <div class="scan">
           <svg viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`} shape-rendering="crispEdges"><path d={qr.path} /></svg>

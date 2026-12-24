@@ -1,5 +1,5 @@
 // Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
-//   node scripts/browsers.js [chromium version…] [--only=watching|extras|recovery|login]
+//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|extras|recovery|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
 import { spawn } from 'node:child_process';
@@ -83,6 +83,17 @@ async function attach(b, page, begin, end) {
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode });
     },
+    /** Points at an element, by selector and text, and clicks it. */
+    async click(selector, text = '', along = .5) {
+      const at = await run(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(selector)})].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width * ${along}, r.top + r.height / 2]; })()`);
+      if (!at) throw new Error(`nothing to click: ${selector} ${text}`);
+      const mouse = (type, more) => send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], ...more });
+      await mouse('mouseMoved', {});
+      const on = { button: 'left', clickCount: 1 };
+      await mouse('mousePressed', on);
+      await mouse('mouseReleased', on);
+    },
+    wheel: (x, y, deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
     type: (text) => send('Input.insertText', { text }),
     async until(what, expression, ms = 10000) {
       for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await run(expression)) return;
@@ -260,6 +271,9 @@ async function extras(b) {
     for (const d of '1234') await p.key(d);
     await p.until('the lock', `localStorage.getItem('lockAge') === '12' && !document.querySelector('.pin') && ${body('Programmes without a rating')}`);
     await p.shot('settings-lock');
+    await p.run(`[...document.querySelectorAll('.settings button')].pop().focus()`);
+    await p.key('ok'); await p.until('the check page', `${focus('.check')} && ${body('Widevine')} && !${body('…')} && ${body('Chrome/')}`);
+    await p.shot('check'); await p.key('back'); await p.until('the settings again', `!document.querySelector('.check')`);
     const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
     if (cut) throw new Error('text does not fit: ' + cut);
     // The picture in the corner is locked too, and asks once the menu is closed.
@@ -287,6 +301,51 @@ async function extras(b) {
   } catch (e) { await p.shot('FAILED-extras').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
+/** Everything with the pointer, without a single key. */
+async function pointer(b) {
+  const p = await open(b, 'en');
+  const video = `document.querySelector('video')`;
+  try {
+    await p.until('60 channels', listed(60));
+    await p.wheel(700, 500, 3000); await p.until('the list to scroll', `!!document.querySelector('.row[data-id="30"]')`);
+    await p.wheel(700, 500, -9000); await p.until('the beginning', `!!document.querySelector('.row[data-id="3"]') && document.querySelector('.list').scrollTop === 0`);
+    await p.click('.row[data-id="3"]'); await p.until('the picture', `!document.querySelector('.menu') && ${video}.currentTime > 0.3`);
+    await p.click('video'); await p.until('the buttons', `!!document.querySelector('.controls')`);
+    await p.click('.buttons button', 'Pause'); await p.until('the pause', `${video}.paused`);
+    await p.click('.buttons button', 'Play'); await p.until('it to go on', `!${video}.paused`);
+    await p.click('.buttons button', 'Sleep'); await p.until('the choices', `!!document.querySelector('.choicelist')`);
+    await p.click('.choicelist button', '30'); await p.until('the time left', body('30 min'));
+    await p.click('.buttons button', 'Channels'); await p.until('the list', `!!document.querySelector('.row')`);
+    await p.click('.categories button', 'Favourites'); await p.until('fewer channels', `document.querySelector('.rows') === null || document.querySelector('.rows').offsetHeight < 60 * 112`);
+    await p.click('.categories button', 'All'); await p.until('60 channels', listed(60));
+    await p.click('.rail button', 'Guide'); await p.until('the guide', `document.querySelectorAll('.cell').length > 10 && !document.querySelector('.guide').innerText.includes('Loading')`);
+    await p.click('.days button', 'Day before'); await p.until('yesterday', body('Yesterday') + ` && !document.querySelector('.guide').innerText.includes('Loading')`);
+    await p.run(`window.$cell = [...document.querySelectorAll('.cell:not(.past):not(.blank)')].find((e) => e.offsetWidth > 60); $cell.classList.add('mine')`);
+    await p.click('.cell.mine'); await p.until('the card', `!!document.querySelector('.card')`);
+    await p.click('.card button', 'Watch'); await p.until('the programme from its beginning', `!document.querySelector('.menu') && ${video}.currentTime > 0.3 && ${video}.currentTime < 20`);
+    await p.click('video'); await p.until('the time bar', `!!document.querySelector('.seek')`);
+    await p.click('.seek .line', '', .01); await p.until('the place that was clicked', `!!document.querySelector('.seek') && ${video}.currentTime > 10`);
+    await p.click('.buttons button', 'Live'); await p.until('live again', `${video}.currentTime > 0.3`);
+    await p.click('video'); await p.until('the buttons to go or come', 'true');
+    if (!await p.run(`!!document.querySelector('.controls')`)) await p.click('video');
+    await p.until('the buttons', `!!document.querySelector('.controls')`);
+    await p.click('.buttons button', 'Channels'); await p.until('the menu', `!!document.querySelector('.rail')`);
+    await p.click('.rail button', 'Continue'); await p.until('the unfinished programme', body('Félbehagyott'));
+    await p.click('.rail button', 'Search'); await p.until('the field', `!!document.querySelector('.field')`);
+    await p.click('.field'); await p.until('the field to take letters', `${focus('.field')} && !document.activeElement.readOnly`);
+    await p.type('különkiadás'); await p.until('the results', `document.querySelectorAll('.found .row').length === 3`);
+    await p.click('.found .row', 'Tomorrow'); await p.until('the card', `!!document.querySelector('.card')`);
+    await p.click('.card button', 'Close'); await p.until('it to close', `!document.querySelector('.card')`);
+    await p.click('.rail button', 'Settings'); await p.until('the settings', body('Appearance'));
+    await p.click('.choices button', 'Light'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
+    await p.wheel(600, 600, 5000); await p.until('the end of the settings', `document.querySelector('.settings').scrollTop > 100`);
+    await p.click('.settings button', 'Check page'); await p.until('the check page', `!!document.querySelector('.check')`);
+    await p.click('.check button', 'Close'); await p.until('it to close', `!document.querySelector('.check')`);
+    await p.click('video'); await p.until('the picture', `!document.querySelector('.menu')`);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-pointer').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
 /** Telekom goes away while a channel starts, and comes back. */
 async function recover(b, tell, gathered, last) {
   const p = await open(b, 'en');
@@ -311,7 +370,7 @@ async function recover(b, tell, gathered, last) {
       await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent.includes('Telefon')).focus()`);
       await p.key('ok'); await p.until('the question', `${focus('.dialog')} && document.activeElement.textContent === 'Cancel'`);
       await p.key('left'); await p.key('ok'); await p.until('the device to go', `!document.querySelector('.dialog') && !${body('Telefon')}`);
-      await p.run(`[...document.querySelectorAll('.settings button')].pop().focus()`);
+      await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent === 'Log out').focus()`);
       await p.key('ok'); await p.until('the question', focus('.dialog'));
       await p.key('left'); await p.key('ok');
       await p.until('the login code', `/^\\d{6}$/.test($text('.code')) && !document.querySelector('.menu') && document.querySelector('video').readyState === 0`);
@@ -326,6 +385,7 @@ async function login(b) {
     await p.until('the login code', `/^\\d{6}$/.test($text('.code'))`);
     await p.run(`localStorage.setItem('language', 'hu')`);
     await p.shot('login');
+    await p.key('ok'); await p.until('the check page', focus('.check')); await p.key('back'); await p.until('the button', focus('.login'));
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-login').catch(() => undefined); throw e; } finally { await p.close(); }
 }
@@ -353,6 +413,7 @@ const all = (name, job) => Promise.all(chosen.map(async (b) => {
 const simulator = process.argv.includes('--simulator');
 if (wanted('watching')) await withService(simulator ? ['--no-stream'] : [], () => all(simulator ? 'menus' : 'watching', watch));
 if (!simulator) {
+  if (wanted('pointer')) await withService([], () => all('pointer', pointer));
   if (wanted('extras')) await withService(['--pin'], () => all('extras', extras));
   // All browsers share the service, so they wait for each other before it goes away and before it comes back.
   if (wanted('recovery')) await withService([], (tell) => {

@@ -9,11 +9,12 @@ Unofficial Magyar Telekom TV GO player for LG webOS TVs, used with the owner's o
 ## Commands
 
 - `pnpm check`: types, unit tests, build, webOS 6 compatibility check, and the service's tests on every TV's Node version.
-- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. `--only=watching|extras|recovery|login` runs one part. Screenshots go to `dist/shots/`. Needs port 47810 free. `--simulator` uses LG's webOS 26 Simulator instead, unzipped into `~/.cache/tvgo-webos/simulator-26`; it has no playback test, because the test stream crashes it.
+- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. `--only=watching|pointer|extras|recovery|login` runs one part. Screenshots go to `dist/shots/`. Needs port 47810 free. `--simulator` uses LG's webOS 26 Simulator instead, unzipped into `~/.cache/tvgo-webos/simulator-26`; it has no playback test, because the test stream crashes it.
 - `pnpm dev:service` with `pnpm dev`: the app in a computer's browser against a stand-in for Telekom. `node dist/test/fake.cjs --login` starts logged out.
 - `node scripts/nodes.js --guest`: checks the real Telekom calls that need no login, on every Node version.
 - `bash scripts/tv.sh install|launch|close|log`: the rooted TV, over SSH (override with `TV=` and `KEY=`), or a Developer Mode TV with `DEVICE=<ares name>`. `install` builds first and keeps the login.
 - `node scripts/shot.js out.png [keys…] [--eval code]`: presses keys on the rooted TV over DevTools (port 9998), then takes a screenshot.
+- `node scripts/zap.js [changes]`: changes channels fast on the rooted TV and measures memory before and after.
 - `node scripts/smooth.js`: how fast the channel list and the guide open and answer to keys on the rooted TV.
 - `node scripts/soak.js [minutes]`: watches the app play on the rooted TV and reports every interruption.
 - `pnpm icons`: redraw the icons and start screen from `assets/icon.svg`.

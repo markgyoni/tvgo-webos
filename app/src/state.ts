@@ -43,6 +43,8 @@ export const [controls, setControls] = fading<true>(10000);
 export const [picker, setPicker] = createSignal<Picker | null>(null);
 const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;
+/** The page with the TV's abilities is open. */
+export const [checking, setChecking] = createSignal(false);
 /** A question to answer with yes or no. */
 export const [question, setQuestion] = createSignal<{ text: Text; about?: string; name: Text; yes: () => void } | null>(null);
 

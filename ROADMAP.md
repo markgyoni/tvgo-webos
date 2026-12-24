@@ -97,9 +97,13 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [ ] The TV's own keyboard, and logging out with Telekom.
 - *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
 
-**Stage 7: Release 1.0**
-- 100 fast channel changes, memory check, full pass with pointer and with arrows only, check page, final `.ipk`.
-- README with install steps for Developer Mode first, then for rooted TVs.
+**Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
+- [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.
+- [x] Full pass with the pointer only and with arrows only, in the Chromium of every webOS version.
+- [x] Check page.
+- [x] README with install steps for Developer Mode first, then for rooted TVs.
+- [ ] Two hours of playing without interruption: `node scripts/soak.js 120`.
+- [ ] An evening of use, then 1.0.0 as the final `.ipk`.
 - *Done when:* all of it passes and you've used it for an evening.
 
 ## Risks

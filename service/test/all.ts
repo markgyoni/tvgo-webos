@@ -206,6 +206,13 @@ test('finds programmes by their title', true, async () => {
   assert.deepStrictEqual((await call(`${HERE}/api/search?text=nothing`)).json, []);
 });
 
+test('tells of the last trouble, without tokens', true, async () => {
+  await call(HERE + '/api/log', 'fine');
+  await call(HERE + '/api/log', 'trouble with ?access_token=secret123');
+  const lines: string[] = (await call(HERE + '/api/troubles')).json;
+  assert.ok(/trouble with/.test(lines[0]!) && lines.join().indexOf('secret123') < 0 && !lines.some((l) => /fine$/.test(l)));
+});
+
 test('checks the parental lock PIN', true, async ({ fake }) => {
   assert.strictEqual((await call(HERE + '/api/parental')).json.pin, false);
   fake.pin = '1234';

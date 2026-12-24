@@ -83,6 +83,7 @@ export function createEngine(o: Options): Engine {
         await channels.move(id, before);
         return ok({});
       }
+      case 'GET /api/troubles': return ok(log.troubles());
       case 'POST /api/log': log('app: ' + (await body()).slice(0, 1000)); return ok({});
       case 'POST /api/play': return ok(await playback.play(JSON.parse(await body()) as PlayRequest));
       case 'GET /api/search': return ok(await search(query.get('text') || ''));
