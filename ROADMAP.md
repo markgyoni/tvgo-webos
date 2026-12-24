@@ -1,0 +1,103 @@
+# tvgo-webos roadmap
+
+A full TV app for your Telekom channels, for LG TVs from webOS 6 (2021, like your G1) to webOS 26 (2026). The demo already proves login, licences and channel changes (about 1.4–1.9 s). Stages are ticked off here as they're finished.
+
+## Supported TVs
+[Browser](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine) and [service](https://webostv.developer.lge.com/develop/guides/js-service-basics) versions, from LG:
+- webOS 6 (2021): Chromium 79, Node 8.12
+- webOS 22: Chromium 87, Node 12.21
+- webOS 23: Chromium 94, Node 12.22
+- webOS 24: Chromium 108, Node 16.19
+- webOS 25: Chromium 120, Node 16.20
+- webOS 26: Chromium 132, Node 20.12
+
+One `.ipk` covers all of them, built for the oldest. Code checks for a feature, never for a webOS version. webOS 5 and older are out: older browsers, and nothing here has been tried on them.
+
+## Works without root
+- **Normal Developer Mode is the main target.** Root is optional and unlocks nothing extra. No feature may use root, Homebrew Channel or a system file outside the app's own folder.
+- **The demo already fits:** on your TV its service runs as an ordinary app user, not root. Only my install and log scripts use root.
+- **Install:** the same `.ipk` through webOS Dev Manager or LG's `ares-install`. The scripts will support both kinds of TV.
+- **LG's limit:** a Developer Mode session [runs out unless you press Extend](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app), and the TV then removes the app and probably its login. The README will explain how to extend it.
+- **Can't be tested on your TV:** LG's Developer Mode app [shouldn't be installed on a rooted TV](https://github.com/RootMyTV/RootMyTV.github.io), so I won't. Every stage instead checks that the app runs as an ordinary user and touches only its own folder.
+
+## Testing without the other TVs
+- **webOS 6:** everything, on your real TV.
+- **webOS 22–26, interface:** LG's free [Simulator](https://webostv.developer.lge.com/develop/tools/simulator-introduction) for each version, on this PC. It runs the same screens, themes, languages and key presses.
+- **webOS 22–26, service:** the engine's tests run on this PC in Node 8, 12, 16 and 20.
+- **What can't be tested:** the Simulator has no DRM, so real channels won't play there. I'll use sample data and an unprotected test stream instead.
+- **Encouraging sign:** AnyoneTv uses the same design (local service, Shaka, Widevine) and reports working on an LG C3 with webOS 26. That is a different provider, so Telekom's licences on newer TVs stay **unproven** until someone tries one.
+- **Built-in check page:** shows the TV's versions, DRM support and the last errors, without tokens. Anyone with a newer TV can send a photo of it.
+
+## What LG's platform requires
+- Modern code must be converted for Chromium 79 and Node 8, and newer CSS such as flex `gap` avoided. A build check fails if anything too new slips in.
+- Back on the first screen must [go to LG's Home on webOS 23–25](https://webostv.developer.lge.com/distribute/app-self-checklist).
+- Every screen must work with [both the pointer and the arrow keys](https://webostv.developer.lge.com/develop/guides/magic-remote). Back needs [its own handling](https://webostv.developer.lge.com/develop/guides/back-button).
+- LG's [minimum sizes](https://webostv.developer.lge.com/develop/guides/design-principles) are 20 px text and 75 px buttons. I'll aim for 28 px text, for sofa distance.
+
+## Stack
+- **Interface: SolidJS 1.9 + TypeScript.** It updates only what changed on screen, which suits a TV. A trial build for Chromium 79 came to 12 KB. Solid 2 is out, but the stable Vite plugin only supports version 1.
+- **Build: Vite 8** for the app and **esbuild** for the service, both converting to what webOS 6 supports. The app ships as one plain script, because TVs load it from local files.
+- **Playback: Shaka Player 5.3.8**, the version already working on your TV.
+- **Service: the demo's `core.js`**, split into TypeScript modules: login, channels, guide, playback, licence, proxy.
+- **Remote navigation: a small module of our own.** The library I looked at, Norigin, is mainly for React, and our screens are lists and grids.
+- **Styling: plain CSS with variables**, which makes the themes simple. **Tests: Vitest**, plus scripts that drive the real TV.
+- **Rejected:** Enact (LG's own, but React-based and heavier), Lightning/Blits (draws everything on a canvas, more work for text-heavy screens like the guide), plain JS (hard to maintain at this size).
+
+## Design
+- **Logo:** a TV outline with a play triangle, coral to amber. No Telekom branding. SVG source, exported as 80 px and 130 px icons and a 1920×1080 splash screen.
+- **Themes:** dark (default) and light, switched instantly in Settings and remembered. Controls over video stay dark in both, so they remain readable.
+- **Languages:** Hungarian and English, switched instantly without a restart. First start follows the TV's language. A test fails if any text lacks a translation. Programme titles and descriptions stay as Telekom sends them.
+
+## Stages
+Each stage ends with an install on your TV, a run on the Simulators, passing tests and a commit.
+
+**Stage 0: Foundation**
+- Set up the stack, tests, themes, both languages and remote navigation.
+- Keep the login when the app is updated.
+- Make the install, log and launch scripts work over Developer Mode as well as root.
+- Install the Simulators and set up the tests for every Node version.
+- *Done when:* the new app does everything the demo does, in both themes and languages, and the interface opens on every Simulator.
+
+**Stage 1: Solid player**
+- Info bar, audio and subtitle choice, last channel, sleep timer, clear error messages.
+- Automatic recovery after a network drop, standby or a changed encryption key.
+- *Done when:* it recovers from a pulled network connection and plays for 2 hours without stopping.
+
+**Stage 2: 1080p**
+- Ask for Telekom's Full HD stream, falling back to 720p if refused. Quality choice in Settings.
+- *Done when:* 1080p plays, or we know why it can't and 720p is unaffected.
+
+**Stage 3: Channels**
+- Now and next with progress, favourites and channel order synced with your account, categories, radio, live preview.
+- *Done when:* the full list scrolls smoothly and favourites match Telekom's own app.
+
+**Stage 4: Programme guide**
+- Grid from 7 days back to 7 days ahead, programme details, jump to a day or to now. Only visible rows are drawn; data is cached on the TV.
+- *Done when:* it opens in under 1 second from cache.
+
+**Stage 5: Catch-up**
+- Pause, rewind, start from the beginning, watch the last 7 days where Telekom allows it, continue watching.
+- *Done when:* a position saved here appears in Telekom's app, and the reverse.
+
+**Stage 6: Search, reminders and settings**
+- Guide search, reminders while the app is open, parental lock with your Telekom PIN, subtitle size, device list, logout.
+- *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
+
+**Stage 7: Release 1.0**
+- 100 fast channel changes, memory check, full pass with pointer and with arrows only, check page, final `.ipk`.
+- README with install steps for Developer Mode first, then for rooted TVs.
+- *Done when:* all of it passes and you've used it for an evening.
+
+## Risks
+- **Newer TVs** could refuse Telekom's streams or block the phone login page, which has only run on your TV. I'd call webOS 22–26 "expected to work", not "tested".
+- **1080p** works in Simple GO on Android but is unproven on LG.
+- **Telekom can change its service** and break the app. All Telekom code stays in the service, so fixes stay small.
+- **Synced features change your real account:** favourites, channel order and watch positions. While testing I'll restore anything I change.
+
+## Not in 1.0
+- Cloud recordings, film rental and purchases, webOS 5 and older, non-LG TVs, LG store release.
+
+## What I need from you
+- The TV on during testing; playback will be interrupted. I expect 3–5 hours in total, including the 2-hour test.
+- A check of picture, sound and remote feel after stages 1, 2, 5 and 7, because protected video is black in my screenshots.
+- Each stage is committed and pushed to the private GitHub repo.
