@@ -8,7 +8,8 @@ import type { Key } from './nav';
 import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
-import { channelsNote, lastChannel } from './settings';
+import { channelsNote, lastChannel, pairs } from './settings';
+import { onlyHd, shortName, twins } from './twins';
 import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
 export type Menu = 'channels' | 'guide' | 'continue' | 'search' | 'settings';
@@ -28,10 +29,28 @@ function fading<T>(ms: number) {
 export const [status, setStatus] = createSignal<Status | null>(null);
 // A store, so that a changed channel or order redraws only what changed.
 const [store, setStore] = createStore<{ channels: Channel[] }>({ channels: [] });
+/** The channels to show. */
 export const channels = (): Channel[] => store.channels;
+let everyone: Channel[] = [];
+/** All of the subscription, as Telekom names them. */
+export const allChannels = (): Channel[] => everyone;
+const arrange = () => setStore('channels', reconcile(pairs() === 'hd' ? onlyHd(everyone) : everyone.map((c) => ({ ...c })), { key: 'id' }));
 function setChannels(list: Channel[]): void {
+  everyone = list;
   channelsNote.set(JSON.stringify(list));
-  setStore('channels', reconcile(list, { key: 'id' }));
+  arrange();
+}
+createRoot(() => createEffect(on(pairs, arrange, { defer: true })));
+/** A channel by its id, also one that is not shown: something may have been begun on it elsewhere. */
+export function findChannel(id: string | undefined): Channel | undefined {
+  const shown = channels().find((c) => c.id === id), hidden = shown ? undefined : everyone.find((c) => c.id === id);
+  return shown || (hidden && { ...hidden, name: shortName(hidden.name) });
+}
+/** The one that is shown for a channel: itself, or its HD twin. */
+function shownFor(of: Channel | undefined): Channel | undefined {
+  if (!of) return undefined;
+  const twin = twins(everyone).get(of.id);
+  return channels().find((c) => c.id === of.id) || (twin && channels().find((c) => c.id === twin.id));
 }
 function knownChannels(): Channel[] {
   try { return JSON.parse(channelsNote.get() || '[]') as Channel[]; } catch (e) { return []; }
@@ -78,14 +97,18 @@ function refreshChannels(): void {
 }
 /** Shows a change at once, and takes it back if Telekom does not accept it. */
 function change(list: Channel[], save: Promise<object>): void {
-  const before = channels().map((c) => ({ ...c }));
-  setChannels(list.map((c) => ({ ...c })));
+  const before = everyone;
+  setChannels(list);
   save.catch((e: Error) => { log('not saved: ' + e.message); setChannels(before); setMessage('notSaved'); });
 }
 export function setFavourite(channel: Channel, on: boolean): void {
-  change(channels().map((c) => (c.id === channel.id ? { ...c, favourite: on } : c)), api.favourite(channel.id, on));
+  change(everyone.map((c) => (c.id === channel.id ? { ...c, favourite: on } : c)), api.favourite(channel.id, on));
 }
-export function moveChannel(list: Channel[], id: string, before: string | null): void { change(list, api.move(id, before)); }
+export function moveChannel(id: string, before: string | null): void {
+  const list = everyone.filter((c) => c.id !== id), at = before === null ? list.length : list.findIndex((c) => c.id === before);
+  list.splice(at, 0, everyone.find((c) => c.id === id)!);
+  change(list, api.move(id, before));
+}
 
 /** Programmes watched in part, on any of the account's devices. */
 export const [positions, setPositions] = createSignal<Position[]>([]);
@@ -100,7 +123,7 @@ export function forgetPosition(p: Position): void {
   api.forgetPosition(p.id).catch((e: Error) => { log('not forgotten: ' + e.message); setMessage('notSaved'); loadPositions(); });
 }
 export function goOnWith(p: Position): void {
-  const channel = channels().find((c) => c.id === p.channel);
+  const channel = findChannel(p.channel);
   if (!channel) return;
   const programme: Programme = { id: p.programme, start: p.start, end: p.end, title: p.title, catchup: true, restart: true };
   setMenu(null);
@@ -139,7 +162,7 @@ export async function enter(): Promise<void> {
     if (playing && list.some((c) => c.id === playing.id)) return;
     if (playing) quit(); // no longer in the subscription
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
-    const last = list.find((c) => c.id === lastChannel.get());
+    const last = shownFor(list.find((c) => c.id === lastChannel.get()));
     if (last) play(last); else setMenu('channels');
   } catch (e) {
     const p = explain(e);
@@ -160,8 +183,10 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   }
   startClock();
   // The last channel starts as soon as the service is there, with the list as it was last.
-  const known = knownChannels(), last = known.find((c) => c.id === lastChannel.get());
-  if (last) { setChannels(known); play(last); }
+  const known = knownChannels();
+  if (known.length) setChannels(known);
+  const last = shownFor(known.find((c) => c.id === lastChannel.get()));
+  if (last) play(last);
   // The rest keeps the service busy for most of a second, so the picture goes first.
   const shown = !last ? Promise.resolve() : new Promise<void>((done) => {
     setTimeout(done, 4000);
@@ -174,7 +199,7 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   if (status()!.loggedIn) await shown;
   // Once a channel plays, the ones that may come next are looked up.
   const likely = () => {
-    const list = channels(), at = list.findIndex((c) => c.id === current()?.id), before = previous();
+    const list = channels(), at = list.findIndex((c) => c.id === shownFor(current() || undefined)?.id), before = previous();
     if (at < 0 || list.length < 2 || !picture()) return;
     [list[(at + 1) % list.length], list[(at - 1 + list.length) % list.length], list[(at + 2) % list.length], before].forEach((c) => { if (c) prepare(c); });
   };
@@ -186,7 +211,7 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
 }
 
 function step(by: number): void {
-  const list = channels(), at = list.findIndex((c) => c.id === current()?.id);
+  const list = channels(), at = list.findIndex((c) => c.id === shownFor(current() || undefined)?.id);
   const next = list[(at + by + list.length) % list.length];
   if (next) play(next);
 }
@@ -199,7 +224,7 @@ function digit(d: string): void {
   setTyped(number);
   clearTimeout(typing);
   typing = window.setTimeout(() => {
-    const channel = number === '0' ? previous() : channels().find((c) => c.number === Number(number));
+    const channel = number === '0' ? previous() : channels().find((c) => c.number === Number(number)) || shownFor(everyone.find((c) => c.number === Number(number)));
     setTyped('');
     if (channel) { setMenu(null); play(channel); }
   }, 1500);

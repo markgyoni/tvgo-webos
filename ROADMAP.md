@@ -94,7 +94,9 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 **Stage 6: Search, reminders and settings** (built, 2026-12-24)
 - [x] Guide search, reminders while the app is open, parental lock with your Telekom PIN, subtitle size, device list, logout.
 - [x] Search tried with Telekom on the G1, and the device list read.
-- [x] The PIN with Telekom, the TV's own keyboard, and logging out, by the owner.
+- [x] The TV's own keyboard, and logging out, by the owner.
+- [ ] The PIN with Telekom: the account still has none (looked up on 2026-12-24), so the lock has only run against the stand-in.
+- [x] Channels that are there twice are shown once, in HD (a setting), and search leaves out what the HD channel has too.
 - [ ] Subtitle size on a real channel: on 2026-12-24 none of the 172 channels' live streams had separate subtitles.
 - *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
 

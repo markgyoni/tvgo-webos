@@ -6,13 +6,13 @@ import { type Key, useLayer } from './nav';
 import { clock, hour } from './onair';
 import { explain } from './player';
 import { due, forget, type Reminder } from './reminders';
-import { channels, loggingIn, pinAsked, question, setQuestion, watchLive } from './state';
+import { channels, findChannel, loggingIn, pinAsked, question, setQuestion, watchLive } from './state';
 import { behind, current } from './watch';
 
 export function Dialogs() {
   const reminder = () => (!channels().length || loggingIn() || pinAsked() || question() ? undefined : due(clock()));
   // Already watching it: nothing to say.
-  createEffect(on(reminder, (r) => { if (r && (r.channel === current()?.id && !behind() || !channels().some((c) => c.id === r.channel))) forget(r.channel, r.start); }));
+  createEffect(on(reminder, (r) => { if (r && (r.channel === current()?.id && !behind() || !findChannel(r.channel))) forget(r.channel, r.start); }));
   return <>
     <Show when={reminder()} keyed>{(r) => <Remind of={r} />}</Show>
     <Show when={question()} keyed>{(q) => <Confirm text={q.text} about={q.about} yes={q.yes} name={q.name} />}</Show>
@@ -73,7 +73,7 @@ function Confirm(p: { text: Text; about?: string; name: Text; yes: () => void })
 function Remind(p: { of: Reminder }) {
   let root!: HTMLDivElement;
   const { channel: id, start, title } = p.of, shown = Date.now();
-  const channel = () => channels().find((c) => c.id === id);
+  const channel = () => findChannel(id);
   const close = () => forget(id, start);
   const timer = setTimeout(close, 120000);
   onCleanup(() => clearTimeout(timer));

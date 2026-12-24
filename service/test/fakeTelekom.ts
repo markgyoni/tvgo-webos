@@ -99,7 +99,8 @@ export function startFake(port = 0): Promise<Fake> {
         case '/bff/epg/channel/subscriptions': {
           const channels: unknown[] = [], serviceCollection_service_map: Record<string, unknown> = {}, services_map: Record<string, unknown> = {};
           for (let i = 60; i > 0; i--) {
-            const name = NAMES[(i - 1) % NAMES.length]! + (i > NAMES.length ? ' ' + Math.ceil(i / NAMES.length) : '');
+            // Two of them are the same channel, as with Telekom.
+            const name = i === 49 ? 'Páros HD' : i === 50 ? 'Páros' : NAMES[(i - 1) % NAMES.length]! + (i > NAMES.length ? ' ' + Math.ceil(i / NAMES.length) : '');
             channels.push({ service_collection_id: i, title: name, channel_number: i, is_audio: i > 55, station_id: 1000 + i, is_catchup_enabled: i % 2 === 0, genres: i > 55 ? [] : [{ name: 'x', localised_name: i % 3 ? 'Szórakoztató' : 'Hírek' }], channel_logo: `${fake.url}/logo/${i}.svg` });
             serviceCollection_service_map[i] = { service_ids: ['s' + i] };
             services_map['s' + i] = { media_id: 'm' + i };

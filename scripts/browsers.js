@@ -116,7 +116,7 @@ const body = (text) => `document.body.innerText.includes(${JSON.stringify(text)}
 async function watch(b) {
   const p = await open(b, 'hu');
   try {
-    await p.until('60 channels', listed(60));
+    await p.until('59 channels', listed(59));
     await p.until('focus on the first channel', row(1));
     await p.key('down'); await p.key('down'); await p.key('down'); await p.key('up');
     await p.until('focus on the third channel', row(3));
@@ -136,7 +136,7 @@ async function watch(b) {
     await p.until('the old order', `document.activeElement.style.top === '224px' && !document.querySelector('.moved') && ` + row(3));
     await p.key('left'); await p.until('the categories', focus('.categories'));
     await p.key('down'); await p.key('ok');
-    await p.until('only favourites', `document.querySelector('.rows').offsetHeight < 60 * 112 && !!document.querySelector('.row[data-id="3"]') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .star').length`);
+    await p.until('only favourites', `document.querySelector('.rows').offsetHeight < 59 * 112 && !!document.querySelector('.row[data-id="3"]') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .star').length`);
     await p.key('right'); await p.until('the channel used last', row(3));
     await p.shot('favourites');
     await p.key('ok');
@@ -179,7 +179,7 @@ async function watch(b) {
     await p.key('up');
     await p.until('the list at the current channel', row(42));
     await p.key('left'); await p.key('up'); await p.key('ok');
-    await p.until('all channels', listed(60));
+    await p.until('all channels', listed(59));
     await p.key('back'); await p.until('the picture', `!document.querySelector('.menu')`);
     await p.key('up'); await p.until('the current channel', row(42));
     await p.until('the focused row to be in view', `(() => { const r = document.activeElement.getBoundingClientRect(); return r.top > innerHeight * .28 && r.bottom < innerHeight * .72; })()`);
@@ -248,7 +248,7 @@ async function extras(b) {
   const p = await open(b, 'en');
   const down = async (n) => { for (let i = 0; i < n; i++) await p.key('down'); };
   try {
-    await p.until('60 channels', listed(60));
+    await p.until('59 channels', listed(59));
     await p.key('ok'); await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
     await p.key('up'); await p.until('the list', focus('.row'));
     await p.key('left'); await p.key('left'); await down(3); await p.key('ok');
@@ -266,7 +266,7 @@ async function extras(b) {
     // Settings: subtitles, the lock, devices.
     await p.key('left'); await p.key('down'); await p.key('ok');
     await p.until('the settings', body('Parental lock') + ' && ' + body('Telefon'));
-    await p.key('right'); await down(3); await p.key('right'); await p.key('right'); await p.key('ok');
+    await p.key('right'); await down(4); await p.key('right'); await p.key('right'); await p.key('ok');
     await p.until('large subtitles', `document.documentElement.dataset.subtitles === 'large'`);
     await p.key('down'); await p.key('left'); await p.key('left'); await p.key('right');
     await p.run(`[...document.querySelectorAll('.choices button')].find((x) => x.textContent === '12+').focus()`);
@@ -281,6 +281,13 @@ async function extras(b) {
     await p.shot('check'); await p.key('back'); await p.until('the settings again', `!document.querySelector('.check')`);
     const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
     if (cut) throw new Error('text does not fit: ' + cut);
+    // Both of a pair of channels, and then only the HD one again.
+    const choose = (name) => p.run(`[...document.querySelectorAll('.settings .choices button')].find((x) => x.textContent === '${name}').click()`);
+    const tab = (name) => p.run(`[...document.querySelectorAll('.rail button')].find((x) => x.textContent === '${name}').click()`);
+    await choose('Both'); await tab('Channels'); await p.until('60 channels', listed(60));
+    await tab('Settings'); await p.until('the settings once more', body('Appearance')); await choose('HD only');
+    await tab('Channels'); await p.until('59 channels again', listed(59));
+    await tab('Settings'); await p.until('the settings at last', body('Appearance'));
     // The picture in the corner is locked too, and asks once the menu is closed.
     await p.until('the picture to stop', `document.querySelector('video').readyState === 0`);
     await p.key('back'); await p.key('back');
@@ -311,7 +318,7 @@ async function pointer(b) {
   const p = await open(b, 'en');
   const video = `document.querySelector('video')`;
   try {
-    await p.until('60 channels', listed(60));
+    await p.until('59 channels', listed(59));
     await p.wheel(700, 500, 3000); await p.until('the list to scroll', `!!document.querySelector('.row[data-id="30"]')`);
     await p.wheel(700, 500, -9000); await p.until('the beginning', `!!document.querySelector('.row[data-id="3"]') && document.querySelector('.list').scrollTop === 0`);
     await p.click('.row[data-id="3"]'); await p.until('the picture', `!document.querySelector('.menu') && ${video}.currentTime > 0.3`);
@@ -321,8 +328,8 @@ async function pointer(b) {
     await p.click('.buttons button', 'Sleep'); await p.until('the choices', `!!document.querySelector('.choicelist')`);
     await p.click('.choicelist button', '30'); await p.until('the time left', body('30 min'));
     await p.click('.buttons button', 'Channels'); await p.until('the list', `!!document.querySelector('.row')`);
-    await p.click('.categories button', 'Favourites'); await p.until('fewer channels', `document.querySelector('.rows') === null || document.querySelector('.rows').offsetHeight < 60 * 112`);
-    await p.click('.categories button', 'All'); await p.until('60 channels', listed(60));
+    await p.click('.categories button', 'Favourites'); await p.until('fewer channels', `document.querySelector('.rows') === null || document.querySelector('.rows').offsetHeight < 59 * 112`);
+    await p.click('.categories button', 'All'); await p.until('59 channels', listed(59));
     await p.click('.rail button', 'Guide'); await p.until('the guide', `document.querySelectorAll('.cell').length > 10 && !document.querySelector('.guide').innerText.includes('Loading')`);
     await p.click('.days button', 'Day before'); await p.until('yesterday', body('Yesterday') + ` && !document.querySelector('.guide').innerText.includes('Loading')`);
     await p.run(`window.$cell = [...document.querySelectorAll('.cell:not(.past):not(.blank)')].find((e) => e.offsetWidth > 60); $cell.classList.add('mine')`);
@@ -355,7 +362,7 @@ async function pointer(b) {
 async function recover(b, tell, gathered, last) {
   const p = await open(b, 'en');
   try {
-    await p.until('60 channels', listed(60));
+    await p.until('59 channels', listed(59));
     await p.key('ok');
     await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
     await gathered();

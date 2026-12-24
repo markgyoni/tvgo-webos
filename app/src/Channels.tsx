@@ -57,7 +57,7 @@ function cancel(): void {
 function drop(): void {
   const list = draft()!, id = moving()!, at = list.findIndex((c) => c.id === id), before = list[at + 1];
   const same = channels().every((c, i) => c.id === list[i]!.id);
-  if (!same) moveChannel(list, id, before ? before.id : null);
+  if (!same) moveChannel(id, before ? before.id : null);
   cancel();
 }
 

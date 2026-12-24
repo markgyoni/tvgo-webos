@@ -6,12 +6,12 @@ import { refocus } from './nav';
 import { hour } from './onair';
 import { usePlot } from './plot';
 import { RowList } from './Rows';
-import { channels, forgetPosition, goOnWith, loadPositions, positions } from './state';
+import { findChannel, forgetPosition, goOnWith, loadPositions, positions } from './state';
 
 export function Continue() {
   const [pointed, setPointed] = createSignal<string | null>(null);
   const chosen = () => positions().find((p) => p.id === pointed()) || positions()[0];
-  const channel = (p: Position) => channels().find((c) => c.id === p.channel);
+  const channel = (p: Position) => findChannel(p.channel);
   const plot = usePlot(() => chosen()?.channel, () => chosen()?.start);
   const when = (p: Position) => `${channel(p)?.name} · ${dayName(new Date(p.start).setHours(0, 0, 0, 0))} ${hour(p.start)}`;
   onMount(loadPositions);
