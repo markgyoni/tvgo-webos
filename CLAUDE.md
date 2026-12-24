@@ -28,6 +28,7 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 - `scripts/build.js` builds both into `dist/`. The app is one plain script, because TVs refuse module scripts from local files.
 - Login: `loginPage.ts` opens a page on port 47913 only while the login screen shows. The user logs in on a phone or computer and pastes back the final address, which holds the refresh token.
 - Playing a channel: close open sessions, register the device, `roll` (returns the manifest), licence through `/api/license`, then beacons until stopped. Starts and stops wait for each other.
+- 1080p: the service rewrites the manifest's device class (`askFullHd` in `playback.ts`). Such a stream ends after six hours, so `watch.ts` opens it again before that; if it is refused, `player.ts` plays the usual 720p one.
 
 ## Constraints
 

@@ -80,7 +80,7 @@ export function startFake(port = 0): Promise<Fake> {
           if (fake.refuse) return json({ result: 'failure', response: { code: '3097', message: 'refused' } });
           return void setTimeout(() => {
             fake.seen.open.push(q.get('sessionId')!);
-            amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd', package_type: 'DASH', beacon_interval: 240 });
+            amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd?c=' + q.get('mediaId') + '&device=mgr_live_dash_sd_reach_wv3_v2&start=LIVE&end=END', package_type: 'DASH', beacon_interval: 240 });
           }, fake.slowRoll);
         case '/v1/client/beacons':
           fake.seen.beacons++;
@@ -93,6 +93,8 @@ export function startFake(port = 0): Promise<Fake> {
           res.writeHead(req.headers.range ? 206 : 200, { 'Content-Type': 'video/mp4' });
           return res.end('segment' + u.search);
         default: {
+          // Channel 4 has no Full HD.
+          if (q.get('c') === 'm4' && /AndroidSTB/.test(q.get('device') || '')) { res.writeHead(403); return res.end(); }
           if (path.indexOf('/angel-one/') === 0) return sendStream(path.slice(11), req, res);
           const logo = path.match(/^\/logo\/(\d+)\.svg$/);
           if (!logo) { res.writeHead(404); return res.end(); }

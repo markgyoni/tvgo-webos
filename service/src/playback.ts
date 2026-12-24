@@ -5,13 +5,28 @@ import { Http } from './http';
 import { Log } from './log';
 import { Login } from './login';
 import { Session, Store } from './state';
-import { EngineError, sha256, uuid } from './util';
+import { EngineError, HOUR, sha256, uuid } from './util';
 
 export const AMP = 'https://ottapp-appgw-amp-a.proda.dtp.tv3cloud.com/';
 const OWNER = 'hu001';
 const PROFILE = { model: 'Desktop', osVersion: '10', vendorName: 'Microsoft', osName: 'HTML5', wvLevel: 'L3' };
 // Telekom's error numbers.
 const VPN = 7027, NOT_SUBSCRIBED = 3097, DEVICE_GONE = 3008;
+
+// The web client's streams stop at 720p; this device class gets 1080p. It wants a window with real ends.
+const FULL_HD = 'AndroidSTB_wv1', REWIND = 15 * 60 * 1000, HORIZON = 6 * HOUR;
+const DEVICE_CLASS = /(mgr_live_dash_[a-z]+_)[A-Za-z0-9]+_wv\d+/;
+
+/** The Full HD version of a live manifest's address, if it names a device class at all. */
+export function askFullHd(manifest: string, now: number): Stream['fullHd'] {
+  const at = manifest.indexOf('?'), q = new URLSearchParams(manifest.slice(at + 1)), device = q.get('device') || '';
+  if (at < 0 || !DEVICE_CLASS.test(device)) return undefined;
+  const iso = (t: number) => new Date(t).toISOString().replace(/\.\d+/, ''), until = now + HORIZON;
+  q.set('device', device.replace(DEVICE_CLASS, '$1' + FULL_HD));
+  q.set('start', iso(now - REWIND));
+  q.set('end', iso(until));
+  return { manifest: manifest.slice(0, at + 1) + q.toString().replace(/%3A/g, ':'), until };
+}
 
 interface Roll { cdns?: { cdn?: { base_uri: string } | { base_uri: string }[] }; manifest_uri?: string; package_type?: string; beacon_interval?: number | string }
 
@@ -92,7 +107,7 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     const manifest = cdn.base_uri.replace(/\/+$/, '') + '/' + r.manifest_uri.replace(/^\/+/, '');
     const type = String(r.package_type || 'dash').toLowerCase();
     log(`playing ${ch.name} (${type}) ${manifest.split('?')[0]}`);
-    return { manifest, type };
+    return { manifest, type, fullHd: askFullHd(manifest, Date.now()) };
   }
 
   // One start or stop at a time, however fast the zapping: a stop during a start would leave its session open.

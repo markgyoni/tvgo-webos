@@ -65,11 +65,12 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [x] Info bar, audio and subtitle choice, last channel, sleep timer, clear error messages. The sleep timer closes the app: an app can't turn the TV off without root.
 - [x] Automatic recovery after a network drop. Tried on the G1 by blocking its internet for 24 and 45 seconds.
 - [ ] Recovery after standby and a changed encryption key: written, not yet seen on the TV.
-- [ ] Two hours without stopping.
+- [ ] Two hours without stopping. Put off until the end (stage 7) at the owner's request: run `node scripts/soak.js 120`.
 - *Done when:* it recovers from a pulled network connection and plays for 2 hours without stopping.
 
-**Stage 2: 1080p**
-- Ask for Telekom's Full HD stream, falling back to 720p if refused. Quality choice in Settings.
+**Stage 2: 1080p** (done on the G1, 2026-12-24)
+- [x] Ask for Telekom's Full HD stream, falling back to 720p if refused. Quality choice in Settings.
+- All nine channels tried play in 1080p without dropped frames. They start in 2.5 to 3.5 s, about a second slower than in 720p.
 - *Done when:* 1080p plays, or we know why it can't and 720p is unaffected.
 
 **Stage 3: Channels**
@@ -95,7 +96,7 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 
 ## Risks
 - **Newer TVs** could refuse Telekom's streams or block the phone login page, which has only run on your TV. I'd call webOS 22–26 "expected to work", not "tested".
-- **1080p** works in Simple GO on Android but is unproven on LG.
+- **1080p** works on the G1, but Telekom could refuse it on other TVs; the app then plays 720p.
 - **Telekom can change its service** and break the app. All Telekom code stays in the service, so fixes stay small.
 - **Synced features change your real account:** favourites, channel order and watch positions. While testing I'll restore anything I change.
 

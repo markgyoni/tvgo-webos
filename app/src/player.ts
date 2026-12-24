@@ -3,7 +3,7 @@ import type { Channel } from '../../shared/api';
 import { api, ApiError, log, SERVICE } from './api';
 import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
-import { preferred } from './settings';
+import { preferred, quality } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
 const RECOVERABLE = 1; // Shaka: it tries again by itself
@@ -16,6 +16,10 @@ export interface Player {
   /** Resolves to the picture size, or null when another start or a stop overtook this one. */
   start(channel: Channel): Promise<string | null>;
   stop(): void;
+  /** Picture size now, such as 1920×1080. */
+  size(): string;
+  /** When this stream has to be opened again, or null. */
+  until(): number | null;
   tracks(): Tracks;
   chooseAudio(id: string): void;
   /** null turns subtitles off. */
@@ -82,12 +86,15 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
     report(detail);
     events.failed(explain(detail));
   });
-  ['trackschanged', 'audiotrackschanged', 'textchanged', 'variantchanged'].forEach((name) => player.addEventListener(name, events.tracksChanged));
+  ['trackschanged', 'audiotrackschanged', 'textchanged', 'variantchanged', 'adaptation'].forEach((name) => player.addEventListener(name, events.tracksChanged));
 
   navigator.requestMediaKeySystemAccess(WIDEVINE, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.64001f"' }] }])
     .then(() => log('Widevine present: ' + navigator.userAgent), (e: Error) => log('NO WIDEVINE: ' + e.message));
 
-  let starts = 0;
+  let starts = 0, until: number | null = null;
+  const refused = new Set<string>(); // channels without Full HD, until the app is opened again
+  const size = () => { const v = player.getVariantTracks().find((x) => x.active); return v && v.width ? `${v.width}×${v.height}` : ''; };
+  const load = (manifest: string) => player.load(manifest, null, 'application/dash+xml');
   return {
     async start(channel) {
       const mine = ++starts, began = Date.now(), overtaken = () => mine !== starts;
@@ -98,15 +105,28 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
         if (overtaken()) return null;
         const audio = preferred.audio.get();
         player.configure({ preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })) });
-        await player.load(stream.manifest, null, 'application/dash+xml');
+        until = null;
+        let full = quality() === 'fullHd' && !refused.has(channel.id) ? stream.fullHd : undefined;
+        if (full) {
+          try {
+            await load(full.manifest);
+            until = full.until;
+          } catch (e) {
+            if (overtaken()) return null;
+            report(e, 'no Full HD:');
+            // With the network down, the usual stream fails too, and says nothing about this one.
+            if (explain(e).kind !== 'network' || (e as { code?: number }).code === 1001) refused.add(channel.id);
+            full = undefined;
+          }
+        }
+        if (!full) await load(stream.manifest);
         if (overtaken()) return null;
         const subtitles = preferred.subtitles.get();
         player.selectTextTrack((subtitles && player.getTextTracks().find((x) => x.language === subtitles)) || null);
         await video.play();
         const track = player.getVariantTracks().find((x) => x.active);
-        const size = track && track.width ? `${track.width}×${track.height}` : '';
-        log(`PLAYING ${channel.name} ${size} ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
-        return overtaken() ? null : size;
+        log(`PLAYING ${channel.name} ${size()} of ${Math.max(0, ...player.getVariantTracks().map((x) => x.height || 0))}p ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
+        return overtaken() ? null : size();
       } catch (e) {
         if (overtaken() || (e as { code?: unknown }).code === INTERRUPTED) return null;
         report(e);
@@ -118,6 +138,8 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
       player.unload().catch(() => undefined);
       api.stop().catch(() => undefined);
     },
+    size,
+    until: () => until,
     tracks() {
       const audio = new Map<string, Track>();
       player.getAudioTracks().forEach((a) => {

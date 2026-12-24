@@ -195,13 +195,15 @@ async function login(b) {
   } catch (e) { await p.shot('FAILED-login').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
+let phase = 0;
 async function withService(args, job) {
   const s = spawn(process.execPath, [join(root, 'dist/test/fake.cjs'), ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
   let out = '';
+  const log = `service-${++phase}.log`;
   s.stdout.on('data', (d) => { out += d; });
   for (let i = 0; i < 50 && !out.includes(' on, node'); i++) await wait(100);
   if (s.exitCode !== null) throw new Error('the service did not start; is another one running?\n' + out);
-  try { return await job((line) => s.stdin.write(line + '\n')); } finally { s.kill(); writeFileSync(join(root, 'dist', `service${args.join('')}.log`), out); }
+  try { return await job((line) => s.stdin.write(line + '\n')); } finally { s.kill(); writeFileSync(join(root, 'dist', log), out); }
 }
 
 const only = process.argv.slice(2).map(Number);

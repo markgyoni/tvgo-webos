@@ -7,6 +7,7 @@ import * as path from 'path';
 import { createEngine, Engine } from '../src/engine';
 import { mask } from '../src/log';
 import { texts } from '../src/loginPage';
+import { askFullHd } from '../src/playback';
 import { State } from '../src/state';
 import { Fake, startFake } from './fakeTelekom';
 
@@ -85,11 +86,19 @@ test('renews a token that Telekom refuses early', true, async ({ fake }) => {
   assert.strictEqual((await call(HERE + '/api/channels')).status, 200);
 });
 
+test('leaves an address without a device class alone', false, async () => {
+  assert.strictEqual(askFullHd('https://cdn/index.mpd?start=LIVE', 0), undefined);
+  assert.strictEqual(askFullHd('https://cdn/index.mpd', 0), undefined);
+});
+
 test('plays, gets a licence and closes the session', true, async ({ fake, state, play }) => {
   assert.strictEqual((await call(HERE + '/api/license', 'x')).json.code, 'noStream');
   const r = await play('3');
   assert.strictEqual(r.json.type, 'dash');
-  assert.ok(/angel-one\/dash\.mpd$/.test(r.json.manifest));
+  assert.ok(/angel-one\/dash\.mpd\?c=m3&device=mgr_live_dash_sd_reach_wv3_v2&start=LIVE&end=END$/.test(r.json.manifest));
+  const full = r.json.fullHd, times = full.manifest.match(/&device=mgr_live_dash_sd_AndroidSTB_wv1_v2&start=([\d:TZ-]+)&end=([\d:TZ-]+)$/);
+  assert.ok(times, full.manifest);
+  assert.ok(Math.abs(Date.parse(times[2]) - full.until) < 1000 && full.until - Date.parse(times[1]) > 6 * 3600 * 1000);
   assert.strictEqual(state().sessions!.length, 1);
   assert.strictEqual((await call(HERE + '/api/license', 'challenge-challenge')).text, 'licence:challenge-challenge');
   await play('4');

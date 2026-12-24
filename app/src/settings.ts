@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 
 export type Theme = 'dark' | 'light';
+export type Quality = 'fullHd' | 'hd';
 export type Language = 'hu' | 'en';
 
 /** A choice that is remembered on the TV. */
@@ -18,6 +19,7 @@ function remembered<T extends string>(key: string, options: readonly T[], first:
 export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? 'hu' : 'en');
 
 export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'light'], 'dark');
+export const [quality, setQuality] = remembered<Quality>('quality', ['fullHd', 'hd'], 'fullHd');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
 
 const note = (key: string) => ({

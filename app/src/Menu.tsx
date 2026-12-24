@@ -1,9 +1,9 @@
 import { For, Match, Switch, type JSX } from 'solid-js';
 import { t, type Text } from './i18n';
 import { useLayer } from './nav';
-import { language, setLanguage, setTheme, theme } from './settings';
+import { language, quality, setLanguage, setQuality, setTheme, theme } from './settings';
 import { channels, closeMenu, menu, setMenu, status, type Menu as Tab } from './state';
-import { current, play } from './watch';
+import { current, play, restart } from './watch';
 
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
@@ -49,6 +49,7 @@ function Settings() {
     <Choice title="theme" value={theme()} options={[['dark', () => t('dark')], ['light', () => t('light')]]} choose={setTheme} />
     {/* Each language is written in itself, so that it can be found from the other one. */}
     <Choice title="language" value={language()} options={[['hu', () => 'Magyar'], ['en', () => 'English']]} choose={setLanguage} />
+    <Choice title="quality" value={quality()} options={[['fullHd', () => '1080p'], ['hd', () => '720p']]} choose={(q) => { setQuality(q); restart(); }} />
     <p class="small">{t('version')} {status()?.version}</p>
   </div>;
 }

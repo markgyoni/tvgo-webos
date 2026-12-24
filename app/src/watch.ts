@@ -56,6 +56,14 @@ async function attempt(): Promise<void> {
   } catch (e) { fail(explain(e)); }
 }
 
+/** Opens the current channel again, such as after a changed setting. */
+export function restart(): void {
+  if (!current()) return;
+  failures = 0;
+  setPicture(null);
+  void attempt();
+}
+
 export function play(channel: Channel): void {
   const before = current();
   lastChannel.set(channel.id);
@@ -91,7 +99,11 @@ function pause(): void {
 export async function startWatching(video: HTMLVideoElement, onChange: () => void, onLogin: () => void): Promise<void> {
   changed = onChange;
   loggedOut = onLogin;
-  player = await createPlayer(video, { failed: fail, tracksChanged: () => setTracks(player ? player.tracks() : { audio: [], subtitles: [] }) });
+  player = await createPlayer(video, { failed: fail, tracksChanged: () => {
+    if (!player) return;
+    setTracks(player.tracks());
+    if (running) setPicture(player.size());
+  } });
 
   const watchdog = new Watchdog();
   setInterval(() => {
@@ -107,6 +119,9 @@ export async function startWatching(video: HTMLVideoElement, onChange: () => voi
       void attempt();
     } else if (running && watchdog.still > STILL && !problem()) setProblem({ text: 'stalled', kind: 'network', retrying: true });
     else if (running && !watchdog.still && problem()) setProblem(null);
+    // Full HD streams have an end some hours ahead.
+    const until = player!.until();
+    if (running && until && time > until - 5 * MINUTE) { log('stream window ends: opening again'); restart(); }
     if (running && failures && time - started > SETTLED) failures = 0;
   }, 1000);
   window.addEventListener('online', () => { if (retry) void attempt(); });
