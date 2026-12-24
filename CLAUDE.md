@@ -43,6 +43,7 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 - Advertising, only in recordings: `repeats.ts` in the service tells scene cuts from the frames' sizes (not encrypted, in the first 2 KB of every piece) and finds what is shown more than once. `breaks.ts` gets the cuts of the recording's hours and of up to five on each side, keeps them in `cuts/` for a week, and opens no session. `ads.ts` in the app asks and skips.
 - Parental lock: Telekom only checks the PIN; the app keeps to the age limit. Everything that plays goes through `attempt` in `watch.ts`, which asks `lock.ts`.
 - The build puts a hash in the icons' file names. The TV's home screen may still show an old icon until it restarts (turn the TV off and on).
+- About two minutes after the last key the TV puts its screen saver over everything except a picture that fills the screen. `watchForQuiet` in `state.ts` closes the menu after 90 seconds, or only the small picture would be left on black.
 - The search field is read-only until OK, because focus alone opens the TV's keyboard.
 - 1080p: the service rewrites the manifest's device class (`askFullHd` in `playback.ts`). Such a stream ends after six hours, so `watch.ts` opens it again before that; if it is refused, `player.ts` plays the usual 720p one.
 

@@ -1,4 +1,4 @@
-import { createEffect, For, Match, on, Show, Switch } from 'solid-js';
+import { createEffect, For, Match, on, Switch } from 'solid-js';
 import { Channels, movingKey } from './Channels';
 import { Continue } from './Continue';
 import { Guide, guideKey } from './Guide';
@@ -8,7 +8,6 @@ import { refocus, useLayer } from './nav';
 import { Search, searchKey } from './Search';
 import { Series } from './Series';
 import { clock, hour } from './onair';
-import { menuClock } from './settings';
 import { Settings, settingsKey } from './SettingsScreen';
 import { closeMenu, menu, setMenu, type Menu as Tab } from './state';
 
@@ -34,7 +33,7 @@ export function Menu() {
           <span>{t(tab.id)}</span>
         </button>}
       </For>
-      <Show when={menuClock() === 'on'}><p class="clock">{hour(clock())}</p></Show>
+      <p class="clock">{hour(clock())}</p>
     </nav>
     <Switch>
       <Match when={menu() === 'channels'}><Channels /></Match>

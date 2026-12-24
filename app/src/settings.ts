@@ -18,8 +18,7 @@ function remembered<T extends string>(key: string, options: readonly T[], first:
 export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? 'hu' : 'en');
 
 export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'black', 'light'], 'dark');
-export const [accent, setAccent] = remembered<Accent>('accent', ['telekom', 'sunset', 'ocean', 'custom'], 'telekom');
-export const [menuClock, setMenuClock] = remembered<'on' | 'off'>('menuClock', ['on', 'off'], 'on');
+export const [accent, setAccent] = remembered<Accent>('accent', ['magenta', 'orange', 'blue', 'custom'], 'magenta');
 /** For how many seconds the channel's name shows after a change. */
 export const [bannerTime, setBannerTime] = remembered<'3' | '5' | '10'>('bannerTime', ['3', '5', '10'], '5');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
@@ -44,7 +43,7 @@ const customNote = note('custom');
 /** The viewer's own colour, as it was saved; begins as the first preset. */
 export function savedColour(saved: string | null): Hsl {
   const [h, s, l] = (saved || '').split(',').map(Number), within = (v: number | undefined, [from, to]: readonly [number, number]) => v !== undefined && v >= from && v <= to;
-  return within(h, [0, 359]) && within(s, RANGE.s) && within(l, RANGE.l) ? { h: h!, s: s!, l: l! } : hslOf(PRESETS.telekom);
+  return within(h, [0, 359]) && within(s, RANGE.s) && within(l, RANGE.l) ? { h: h!, s: s!, l: l! } : hslOf(PRESETS.magenta);
 }
 const [custom, changeCustom] = createSignal<Hsl>(savedColour(customNote.get()));
 export { custom };

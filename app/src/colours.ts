@@ -2,10 +2,10 @@
 export interface Rgb { r: number; g: number; b: number }
 /** Hue 0 to 359, saturation and lightness 0 to 100. */
 export interface Hsl { h: number; s: number; l: number }
-export type Accent = 'sunset' | 'telekom' | 'ocean' | 'custom';
+export type Accent = 'magenta' | 'orange' | 'blue' | 'custom';
 export type Theme = 'dark' | 'black' | 'light';
 
-export const PRESETS: Record<Exclude<Accent, 'custom'>, string> = { sunset: '#ff7a4d', telekom: '#e20074', ocean: '#3db8f5' };
+export const PRESETS: Record<Exclude<Accent, 'custom'>, string> = { magenta: '#e20074', orange: '#ff7a4d', blue: '#3a6f9e' };
 /** What a custom colour can be: always strong enough to be seen as the focus. */
 export const RANGE = { s: [20, 100], l: [35, 75] } as const;
 // The colours that the accent is seen on, from style.css: buttons, and the page behind texts.

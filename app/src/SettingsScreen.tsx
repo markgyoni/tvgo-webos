@@ -6,7 +6,7 @@ import { t, type Text } from './i18n';
 import { loadPin } from './lock';
 import { Logo } from './Logo';
 import type { Key } from './nav';
-import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, menuClock, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setMenuClock, setPairs, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
+import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
 import { askPin, logout, setChecking, setMessage, setQuestion, status } from './state';
 
 const PARTS = ['look', 'watching', 'channels', 'lock', 'account', 'about'] as const;
@@ -53,14 +53,13 @@ function Look() {
   return <>
     <Choice title="theme" value={theme()} options={[['dark', () => t('dark')], ['black', () => t('black')], ['light', () => t('light')]]} choose={setTheme} />
     <Choice title="accent" wrap value={accent()} choose={setAccent} options={[
-      ['telekom', colour(PRESETS.telekom, 'telekom')], ['sunset', colour(PRESETS.sunset, 'sunset')], ['ocean', colour(PRESETS.ocean, 'ocean')],
+      ['magenta', colour(PRESETS.magenta, 'magenta')], ['orange', colour(PRESETS.orange, 'orange')], ['blue', colour(PRESETS.blue, 'blue')],
       ['custom', () => <><span class="swatch" style={{ background: hexOf(custom()) }} />{t('custom')}</>]]} />
     <Show when={accent() === 'custom'}>
       <Slider name="hue" of="h" from={0} to={359} step={5} />
       <Slider name="saturation" of="s" from={RANGE.s[0]} to={RANGE.s[1]} step={5} />
       <Slider name="lightness" of="l" from={RANGE.l[0]} to={RANGE.l[1]} step={2} />
     </Show>
-    <Choice title="menuClock" value={menuClock()} options={[['on', () => t('on')], ['off', () => t('off')]]} choose={setMenuClock} />
     {/* Each language is written in itself, so that it can be found from the other one. */}
     <Choice title="language" value={language()} options={[['hu', () => 'Magyar'], ['en', () => 'English']]} choose={setLanguage} />
   </>;

@@ -10,7 +10,7 @@ import { Dialogs } from './Dialogs';
 import { Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
 import { hexOf, PRESETS, variables } from './colours';
 import { accent, custom, language, subtitleSize, theme } from './settings';
-import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage } from './state';
+import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, watchForQuiet } from './state';
 import './style.css';
 
 function App() {
@@ -22,7 +22,7 @@ function App() {
   });
   createEffect(() => { document.documentElement.dataset.subtitles = subtitleSize(); });
   createEffect(() => { document.documentElement.lang = language(); });
-  onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); void begin(video); });
+  onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); watchForQuiet(); void begin(video); });
   return <>
     <video ref={video} classList={{ corner: !!menu() }} onClick={onPictureClick} />
     <Radio />

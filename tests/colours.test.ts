@@ -10,8 +10,8 @@ test('colours survive being taken apart', () => {
 
 test('the presets are used as they are', () => {
   for (const theme of ['dark', 'black', 'light'] as const) for (const hex of Object.values(PRESETS)) if (theme !== 'light') expect(variables(hex, theme)['--accent']).toBe(hex);
-  expect(variables(PRESETS.telekom, 'dark')['--on-accent']).toBe('#ffffff');
-  expect(variables(PRESETS.sunset, 'dark')['--on-accent']).toBe('#1b0f0a');
+  expect(variables(PRESETS.magenta, 'dark')['--on-accent']).toBe('#ffffff');
+  expect(variables(PRESETS.orange, 'dark')['--on-accent']).toBe('#1b0f0a');
 });
 
 test('every colour that can be chosen can be read, and stands out in focus', () => {
@@ -26,5 +26,5 @@ test('every colour that can be chosen can be read, and stands out in focus', () 
 
 test('a saved colour that makes no sense is left out', () => {
   expect(savedColour('200,50,50')).toEqual({ h: 200, s: 50, l: 50 });
-  for (const bad of [null, '', '1,2', '400,50,50', '200,50,99', 'a,b,c']) expect(savedColour(bad)).toEqual(hslOf(PRESETS.telekom));
+  for (const bad of [null, '', '1,2', '400,50,50', '200,50,99', 'a,b,c']) expect(savedColour(bad)).toEqual(hslOf(PRESETS.magenta));
 });

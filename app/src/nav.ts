@@ -128,7 +128,10 @@ export function startNav(first: () => boolean, other: (key: Key, layered: boolea
     const layer = top(), item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-nav]') : null;
     if (layer && item && layer.root.contains(item) && item !== document.activeElement) focusItem(item, false);
   });
+  // Letters from the TV's keyboard come without keys.
+  document.addEventListener('input', () => { first(); });
   document.addEventListener('wheel', (e) => {
+    first();
     const box = e.target instanceof Element ? e.target.closest('[data-scroll]') : null;
     if (box) box.scrollTop += e.deltaY;
   }, { passive: true });

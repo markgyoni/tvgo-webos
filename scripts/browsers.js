@@ -225,12 +225,12 @@ async function watch(b) {
     await p.key('right'); await p.until('it in focus', `${focus('.row')} && ${body('1 perc van hátra')} && $text('.about h1') === 'Félbehagyott műsor'`);
     await p.key('left'); await p.key('down'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
-    await p.key('right'); await p.until('the parts of the settings', `${focus('.categories')} && ${body('Naplemente')}`);
+    await p.key('right'); await p.until('the parts of the settings', `${focus('.categories')} && ${body('Narancs')}`);
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');
     await p.key('left'); await p.until('the parts again', focus('.categories')); await p.key('right'); await p.key('right'); await p.key('right');
     await p.key('ok'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
-    for (let i = 0; i < 4; i++) await p.key('down');
+    for (let i = 0; i < 3; i++) await p.key('down');
     await p.key('ok'); await p.until('English', body('Appearance'));
     await p.shot('settings-light-en');
     const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
@@ -274,8 +274,8 @@ async function extras(b) {
     await p.shot('settings-playback');
     // The app's colour: a preset, and the viewer's own.
     const accent = `document.documentElement.style.getPropertyValue('--accent')`, pressed = (name) => p.run(`{ const b = [...document.querySelectorAll('.settings button')].find((x) => x.textContent === '${name}'); b.focus(); b.click(); }`);
-    await part('Appearance', 'Sunset'); await pressed('Ocean'); await p.until('blue', `${accent} === '#3db8f5'`); await pressed('Telekom'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);
-    await p.shot('settings-telekom');
+    await part('Appearance', 'Orange'); await pressed('Blue'); await p.until('blue', `${accent} === '#3a6f9e'`); await pressed('Magenta'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);
+    await p.shot('settings-magenta');
     await pressed('Black'); await p.until('black', `document.documentElement.dataset.theme === 'black'`);
     await pressed('Custom'); await p.until('the sliders', `document.querySelectorAll('.slider').length === 3`);
     await p.run(`document.querySelector('.slider').focus()`);
@@ -283,7 +283,7 @@ async function extras(b) {
     for (let i = 0; i < 24; i++) await p.key('right'); // past the end of the hues, and on from their beginning
     await p.until('another colour', `${focus('.slider')} && ${accent} !== '${before}' && localStorage.getItem('custom').split(',')[0] === '89'`);
     await p.shot('settings-custom');
-    await pressed('Sunset'); await pressed('Dark'); await p.until('the sliders to go', `!document.querySelector('.slider') && ${accent} === '#ff7a4d'`);
+    await pressed('Orange'); await pressed('Dark'); await p.until('the sliders to go', `!document.querySelector('.slider') && ${accent} === '#ff7a4d'`);
     await part('Parental lock', '12+');
     await p.run(`[...document.querySelectorAll('.choices button')].find((x) => x.textContent === '12+').focus()`);
     await p.key('ok'); await p.until('the PIN pad', focus('.pad'));
@@ -439,10 +439,16 @@ async function pointer(b) {
     await p.click('.choices button', 'Light'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
     await p.click('.choices button', 'Custom'); await p.until('the sliders', `!!document.querySelector('.slider')`);
     await p.click('.slider .track'); await p.until('the middle of the hues', `Math.abs(Number(localStorage.getItem('custom').split(',')[0]) - 180) < 8`);
-    await p.wheel(800, 600, 5000); await p.until('the end of the settings', `document.querySelector('.settings').scrollTop > 60`);
+    await p.wheel(800, 600, 5000); await p.until('the end of the settings', `document.querySelector('.settings').scrollTop > 20`);
     await p.click('.categories button', 'About'); await p.until('the last part', body('Unofficial')); await p.click('.settings button', 'Check page'); await p.until('the check page', `!!document.querySelector('.check')`);
     await p.click('.check button', 'Close'); await p.until('it to close', `!document.querySelector('.check')`);
     await p.click('video'); await p.until('the picture', `!document.querySelector('.menu')`);
+    // A menu that is left alone gives way to the picture, before the TV's screen saver covers it.
+    await p.click('video'); await p.click('.buttons button', 'Channels'); await p.until('the menu again', `!!document.querySelector('.menu')`);
+    await p.run(`{ const now = Date.now; Date.now = () => now.call(Date) + 80000; }`); await new Promise((ok) => setTimeout(ok, 5500));
+    if (!await p.run(`!!document.querySelector('.menu')`)) throw new Error('the menu closed too early');
+    await p.run(`{ const now = Date.now; Date.now = () => now.call(Date) + 10000; }`);
+    await p.until('the whole picture', `!document.querySelector('.menu') && !document.querySelector('video.corner') && !${video}.paused`);
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-pointer').catch(() => undefined); throw e; } finally { await p.close(); }
 }

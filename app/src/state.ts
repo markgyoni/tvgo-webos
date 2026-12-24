@@ -276,8 +276,22 @@ export function closeMenu(): void {
 export function openMenu(): void { refreshChannels(); void loadOnAir(); loadPositions(); batch(() => { closeControls(); setMenu('channels'); }); }
 export function closeControls(): void { batch(() => { setPicker(null); setControls(null); }); }
 
+// Two minutes after the last key the TV puts its screen saver over everything but a picture that fills the screen.
+// With the menu open that leaves the small picture alone on black, so the menu closes before that.
+const LEFT_ALONE = 90000;
+let used = Date.now();
+export function watchForQuiet(): void {
+  setInterval(() => {
+    if (document.hidden) used = Date.now();
+    if (!menu() || picture() === null || paused() || Date.now() - used < LEFT_ALONE) return;
+    log('menu left alone: back to the picture');
+    batch(() => { setQuestion(null); setForSettings(null); setChecking(false); setMenu(null); });
+  }, 5000);
+}
+
 /** Sees every use of the remote first. True: it did its work here and goes no further. */
 export function onUse(): boolean {
+  used = Date.now();
   if (sleepSoon()) { sleepIn(null); return true; }
   if (controls()) setControls(true);
   return false;
