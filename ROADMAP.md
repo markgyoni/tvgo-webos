@@ -108,6 +108,7 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
   - Opening the app: picture after 5.9 s before, 4.5 s now; the channel's name after 4.8 s before, 0.8 s now. About 2 s is the TV starting Node.
   - Channel list opens in 0.21 s before, 0.14 s now (`node scripts/smooth.js`).
   - Tried and left out, because they gained nothing: fetching the first picture piece early, starting at the beginning of a piece.
+  - The next channel playing hidden is not possible on the G1: it plays one video at a time. Loading a second protected one, even at 396p and without sound, pauses the first, and going back and forth takes about a second.
 - [ ] Two hours of playing without interruption: `node scripts/soak.js 120`.
 - [ ] An evening of use, then 1.0.0 as the final `.ipk`.
 - *Done when:* all of it passes and you've used it for an evening.
