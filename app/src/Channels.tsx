@@ -1,9 +1,9 @@
 // The channel list: categories, the channels with what is on, and more about the one in focus.
 import { createEffect, createMemo, createSignal, For, on as when, onCleanup, Show } from 'solid-js';
 import type { Channel, Programme } from '../../shared/api';
-import { api } from './api';
 import { t } from './i18n';
 import { focusItem, type Key } from './nav';
+import { usePlot } from './plot';
 import { RowList, type Rows } from './Rows';
 import { airing, episode, following, hour, progress } from './onair';
 import { category, channels, moveChannel, setCategory, setFavourite, setMenu } from './state';
@@ -110,15 +110,7 @@ export function Channels() {
 
 function About(p: { channel: Channel; move: () => void }) {
   const now = createMemo(() => airing(p.channel.id)), next = createMemo(() => following(p.channel.id));
-  const [plot, setPlot] = createSignal('');
-  createEffect(when(() => [p.channel.id, now()?.start] as const, ([id, start]) => {
-    setPlot('');
-    if (!start) return;
-    let gone = false;
-    // Not for channels that are only passed by.
-    const timer = setTimeout(() => { api.plot(id, start).then((d) => { if (!gone) setPlot(d.plot); }, () => undefined); }, 300);
-    onCleanup(() => { gone = true; clearTimeout(timer); });
-  }));
+  const plot = usePlot(() => p.channel.id, () => now()?.start);
   return <div class="about" data-group>
     <Show when={moving()} fallback={<>
       <h2>{p.channel.name}</h2>

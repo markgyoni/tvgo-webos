@@ -1,19 +1,22 @@
-import { For, Match, Switch, type JSX } from 'solid-js';
+import { createEffect, For, Match, on, Switch, type JSX } from 'solid-js';
 import { Channels, movingKey } from './Channels';
+import { Guide, guideKey } from './Guide';
 import { t, type Text } from './i18n';
-import { useLayer } from './nav';
+import { refocus, useLayer } from './nav';
 import { language, quality, setLanguage, setQuality, setTheme, theme } from './settings';
 import { closeMenu, menu, setMenu, status, type Menu as Tab } from './state';
 import { restart } from './watch';
 
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
+  { id: 'guide', icon: 'M4 6h16v14H4zM4 11h16M8 3.5v4M16 3.5v4' },
   { id: 'settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5' },
 ];
 
 export function Menu() {
   let root!: HTMLDivElement;
-  useLayer(() => root, closeMenu, movingKey);
+  useLayer(() => root, closeMenu, (key) => movingKey(key) || guideKey(key));
+  createEffect(on(menu, () => queueMicrotask(refocus), { defer: true }));
   return <div class="menu" ref={root}>
     <nav class="rail" data-group>
       <For each={TABS}>{(tab) =>
@@ -25,13 +28,14 @@ export function Menu() {
     </nav>
     <Switch>
       <Match when={menu() === 'channels'}><Channels /></Match>
+      <Match when={menu() === 'guide'}><Guide /></Match>
       <Match when={menu() === 'settings'}><Settings /></Match>
     </Switch>
   </div>;
 }
 
 function Settings() {
-  return <div class="panel settings" data-group data-scroll>
+  return <div class="panel settings" data-group data-top data-scroll>
     <h1>{t('settings')}</h1>
     <Choice title="theme" value={theme()} options={[['dark', () => t('dark')], ['light', () => t('light')]]} choose={setTheme} />
     {/* Each language is written in itself, so that it can be found from the other one. */}

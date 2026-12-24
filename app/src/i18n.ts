@@ -3,7 +3,19 @@ import { language } from './settings';
 // Hungarian is the reference: the type makes a missing English text a build error.
 const hu = {
   channels: 'Csatornák',
+  guide: 'Műsor',
   settings: 'Beállítások',
+  now: 'Most',
+  dayBefore: 'Előző nap',
+  dayAfter: 'Következő nap',
+  today: 'Ma',
+  yesterday: 'Tegnap',
+  tomorrow: 'Holnap',
+  noGuide: 'Nincs műsorinformáció',
+  loading: 'Betöltés…',
+  watch: 'Megnézem',
+  watchChannel: 'Csatorna nézése',
+  close: 'Bezárás',
   all: 'Összes',
   favourites: 'Kedvencek',
   radio: 'Rádió',
@@ -52,7 +64,19 @@ export type Text = keyof typeof hu;
 
 const en: Record<Text, string> = {
   channels: 'Channels',
+  guide: 'Guide',
   settings: 'Settings',
+  now: 'Now',
+  dayBefore: 'Day before',
+  dayAfter: 'Day after',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  tomorrow: 'Tomorrow',
+  noGuide: 'No programme information',
+  loading: 'Loading…',
+  watch: 'Watch',
+  watchChannel: 'Watch the channel',
+  close: 'Close',
   all: 'All',
   favourites: 'Favourites',
   radio: 'Radio',
@@ -111,6 +135,14 @@ export function languageName(code: string): string {
   const name = names[code.split('-')[0]!];
   if (name) return name[language() === 'hu' ? 0 : 1];
   return /^(q[a-t][a-z]|mul|und|)$/.test(code) ? t('originalLanguage') : code.toUpperCase();
+}
+const days = { hu: ['vasárnap', 'hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat'], en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] };
+const months = { hu: ['jan.', 'febr.', 'márc.', 'ápr.', 'máj.', 'jún.', 'júl.', 'aug.', 'szept.', 'okt.', 'nov.', 'dec.'], en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+/** A day by its midnight: "Ma, dec. 24.", "Friday, 25 Dec". */
+export function dayName(midnight: number, today = new Date().setHours(0, 0, 0, 0)): string {
+  const d = new Date(midnight), l = language(), off = Math.round((midnight - today) / 86400000);
+  const name = off === 0 ? t('today') : off === 1 ? t('tomorrow') : off === -1 ? t('yesterday') : days[l][d.getDay()]!;
+  return `${name}, ` + (l === 'hu' ? `${months.hu[d.getMonth()]} ${d.getDate()}.` : `${d.getDate()} ${months.en[d.getMonth()]}`);
 }
 /** The text in the current language. Read inside JSX, it changes with the language at once. */
 export const t = (key: Text): string => texts[language()][key];

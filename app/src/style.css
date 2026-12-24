@@ -70,6 +70,39 @@ button:focus .bar span { background: var(--on-accent); }
 .actions button { display: block; width: 100%; height: 80px; margin-top: 16px; border-radius: 16px; text-align: center; background: var(--raised); }
 .actions button:focus { background: var(--accent); }
 
+.guide { position: relative; width: 1720px; height: 100%; }
+.days { position: absolute; left: 40px; top: 32px; display: flex; align-items: center; }
+.days button { height: 76px; margin-right: 16px; padding: 0 28px; border-radius: 16px; background: var(--raised); }
+.days button:focus { background: var(--accent); }
+.days button:disabled { opacity: .4; }
+.days .day { margin-left: 16px; font-weight: bold; }
+.details { position: absolute; left: 40px; top: 128px; width: 1020px; }
+.details h1 { font-size: 44px; line-height: 56px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details .when { font-size: 28px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details .plot { margin-top: 12px; font-size: 26px; line-height: 36px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.hours { position: absolute; left: 220px; top: 392px; width: 1500px; height: 40px; font-size: 24px; color: var(--quiet); }
+.hours span { position: absolute; }
+.grid { position: absolute; left: 0; top: 432px; width: 1720px; height: 632px; overflow: hidden; }
+.gridrow { position: absolute; left: 0; width: 100%; height: 86px; contain: strict; }
+.station { position: absolute; left: 24px; top: 0; width: 184px; height: 86px; display: flex; align-items: center; }
+.station .number { width: 66px; font-size: 26px; color: var(--quiet); }
+.station.on .number { color: var(--mark); font-weight: bold; }
+.station img { width: 104px; height: 62px; padding: 6px; border-radius: 8px; object-fit: contain; background: #26242d; }
+.cells { position: absolute; left: 220px; top: 0; width: 1460px; height: 86px; }
+.cell { position: absolute; top: 0; height: 86px; padding: 8px 14px; border-radius: 10px; overflow: hidden; white-space: nowrap; background: var(--rail); box-shadow: inset 0 0 0 2px var(--raised); }
+.cell.now { background: var(--raised); }
+.cell.past, .cell.blank { color: var(--quiet); }
+.cell .title, .cell .when { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 28px; line-height: 38px; }
+.cell .when { font-size: 22px; line-height: 30px; opacity: .75; }
+.cell:focus { background: var(--accent); color: var(--on-accent); }
+.nowline { position: absolute; left: 218px; top: 0; width: 4px; height: 100%; background: var(--accent); pointer-events: none; }
+.card { position: absolute; left: 160px; top: 140px; width: 1240px; padding: 56px; border-radius: 24px; background: var(--raised); box-shadow: 0 0 0 2000px rgba(0, 0, 0, .55); z-index: 2; }
+.card h1 { font-size: 52px; font-weight: bold; }
+.card .when { color: var(--quiet); }
+.card .plot { margin: 28px 0 40px; line-height: 44px; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; }
+.card .choices button { background: var(--page); }
+.card .choices button:focus { background: var(--accent); }
+
 .settings { padding: 48px 56px; }
 .settings h1 { font-size: 48px; }
 .settings h2 { margin: 48px 0 16px; font-size: 32px; color: var(--quiet); }

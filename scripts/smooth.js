@@ -1,21 +1,31 @@
-// Measures on the rooted TV how fast the channel list opens and how smoothly it scrolls:
+// Measures on the rooted TV how fast the channel list and the guide open, and how fast they answer to the remote:
 //   node scripts/smooth.js
 import { execFileSync } from 'node:child_process';
 
 const code = `(async () => {
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), press = (keyCode) => { const e = new Event('keydown', { bubbles: true }); e.keyCode = keyCode; document.dispatchEvent(e); };
-  if (document.querySelector('.menu')) { press(461); await wait(800); }
-  const began = performance.now();
-  press(38);
-  await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
-  const open = performance.now() - began, gaps = [];
-  await wait(1000);
-  let last = performance.now(), on = true;
-  requestAnimationFrame(function frame(now) { gaps.push(now - last); last = now; if (on) requestAnimationFrame(frame); });
-  for (let i = 0; i < 60; i++) { press(40); await wait(100); }
-  on = false;
-  gaps.sort((a, b) => a - b);
-  const at = (part) => gaps[Math.floor((gaps.length - 1) * part)].toFixed(0) + ' ms';
-  return 'opens in ' + open.toFixed(0) + ' ms; a frame takes ' + at(.5) + ' at the median, ' + at(.95) + ' at the 95th percentile, ' + at(1) + ' at worst';
+  const drawn = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+  const out = [], time = async (what, job, ready) => {
+    const began = performance.now();
+    job();
+    do await drawn(); while (!ready() && performance.now() - began < 9000);
+    out.push(what + ': ' + (performance.now() - began).toFixed(0) + ' ms');
+  };
+  const hold = async (what, key) => {
+    const all = [];
+    for (let i = 0; i < 20; i++) { const began = performance.now(); press(key); await drawn(); all.push(performance.now() - began); await wait(100); }
+    all.sort((a, b) => a - b);
+    out.push(what + ': median ' + all[10].toFixed(0) + ' ms, worst ' + all[19].toFixed(0) + ' ms');
+  };
+  for (let i = 0; i < 4 && document.querySelector('.menu'); i++) { press(461); await wait(400); }
+  await time('channel list opens', () => press(38), () => document.querySelector('.row'));
+  await wait(800);
+  await hold('down in the list', 40);
+  await time('guide opens', () => document.querySelectorAll('.rail button')[1].click(), () => document.querySelectorAll('.cell .when').length > 7);
+  await wait(1500);
+  await hold('down in the guide', 40);
+  await hold('right in the guide', 39);
+  await hold('left in the guide', 37);
+  return out.join('\\n');
 })()`;
 console.log(execFileSync(process.execPath, [new URL('shot.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'dist/shots/smooth.png', '--eval', code]).toString().trim());

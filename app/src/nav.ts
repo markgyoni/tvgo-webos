@@ -2,6 +2,7 @@
 // Items are elements with data-nav. Optional attributes:
 //   data-first   focused when its layer opens
 //   data-group   on a container: up and down stay inside it, and coming back returns to the item last used there
+//   data-top     on a group: coming in for the first time goes to its first item, not to the nearest
 //   data-home    in a group: coming back goes here instead
 //   data-scroll  on a container: scrolls to keep the focused item in view
 import { onCleanup, onMount } from 'solid-js';
@@ -39,7 +40,7 @@ interface Layer { root: HTMLElement; back: () => void; last: HTMLElement | null;
 const layers: Layer[] = [];
 const lastInGroup = new WeakMap<Element, HTMLElement>();
 const top = (): Layer | undefined => layers[layers.length - 1];
-const itemsOf = (l: Layer) => Array.from(l.root.querySelectorAll<HTMLElement>('[data-nav]')).filter((e) => e.offsetParent !== null);
+const itemsOf = (l: Layer) => Array.from(l.root.querySelectorAll<HTMLElement>('[data-nav]:not([disabled])')).filter((e) => e.offsetParent !== null);
 
 function reveal(item: HTMLElement): void {
   const box = item.closest<HTMLElement>('[data-scroll]');
@@ -65,6 +66,9 @@ function focused(layer: Layer): HTMLElement | null {
   return a instanceof HTMLElement && a.hasAttribute('data-nav') && layer.root.contains(a) ? a : null;
 }
 
+/** For when what was in focus is gone from the page. */
+export function refocus(): void { const layer = top(); if (layer && !focused(layer)) focusFirst(layer); }
+
 function move(layer: Layer, direction: Direction): void {
   const from = focused(layer);
   if (!from) return focusFirst(layer);
@@ -75,7 +79,8 @@ function move(layer: Layer, direction: Direction): void {
   const group = next.closest('[data-group]');
   if (!group || group === own) return focusItem(next);
   const last = group.querySelector<HTMLElement>('[data-home]') || lastInGroup.get(group);
-  focusItem(last && group.contains(last) ? last : next);
+  const first = group.hasAttribute('data-top') ? group.querySelector<HTMLElement>('[data-nav]') : null;
+  focusItem(last && group.contains(last) ? last : first || next);
 }
 
 /** Makes an element the place that the remote controls, until it goes away. `keys` sees each key first; true: it is done with. */

@@ -85,7 +85,7 @@ async function attach(b, page, begin, end) {
     },
     async until(what, expression, ms = 10000) {
       for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await run(expression)) return;
-      throw new Error(`waited for: ${what}. Screen says: ${(await run('document.body.innerText')).slice(0, 200)}`);
+      throw new Error(`waited for: ${what}. ${errors.length ? 'Errors: ' + errors.join().slice(0, 400) : 'Screen says: ' + (await run('document.body.innerText')).slice(0, 200)}`);
     },
     async shot(name) { writeFileSync(join(shots, `${b.chromium}-${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
     close: () => end(send),
@@ -168,6 +168,22 @@ async function watch(b) {
     await p.key('left'); await p.key('left'); await p.until('the rail', focus('.rail'));
     await p.key('right'); await p.key('right'); await p.until('the row used last', row(42));
     await p.key('left'); await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.until('the guide', `document.querySelectorAll('.cell').length > 10 && !document.querySelector('.guide').innerText.includes('Betöltés')`);
+    await p.until('the current channel and programme', `${focus('.cell.now')} && $text('.details .when').startsWith('Zene 4')`);
+    await p.shot('guide');
+    const title = `$text('.details .when')`, before = await p.run(title);
+    await p.key('right'); await p.until('the next programme', `${title} !== ${JSON.stringify(before)} && ${focus('.cell')} && !${focus('.cell.now')}`);
+    await p.key('left'); await p.until('the first one again', `${title} === ${JSON.stringify(before)}`);
+    await p.key('down'); await p.until('the next channel', `${title}.startsWith('Tudomány 4') && ${focus('.cell')}`);
+    await p.key('up');
+    for (let i = 0; i < 12; i++) await p.key('left');
+    await p.until('earlier programmes', `${focus('.cell:not(.blank)')} && ${title}.startsWith('Zene 4') && !document.querySelector('.nowline')`);
+    await p.key('ok'); await p.until('the card', `!!document.querySelector('.card') && $text('.card .plot').includes('miről szól') && ${focus('.card')}`);
+    await p.shot('card');
+    await p.key('back'); await p.until('the guide below', `!document.querySelector('.card') && ${focus('.cell')}`);
+    await p.key('back'); await p.until('now', focus('.cell.now'));
+    await p.key('back'); await p.until('the channel list', `!!document.querySelector('.row')`);
+    await p.key('left'); await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');

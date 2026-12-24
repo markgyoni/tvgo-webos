@@ -10,7 +10,7 @@ import { explain } from './player';
 import { lastChannel } from './settings';
 import { current, play, previous, setProblem, sleepIn, sleepSoon, startWatching } from './watch';
 
-export type Menu = 'channels' | 'settings';
+export type Menu = 'channels' | 'guide' | 'settings';
 export type Picker = 'audio' | 'subtitles' | 'sleep';
 
 /** A signal that goes back to empty after a while. */
@@ -116,7 +116,7 @@ function digit(d: string): void {
 }
 
 export function closeMenu(): void {
-  if (menu() === 'settings') setMenu('channels');
+  if (menu() !== 'channels') setMenu('channels');
   else if (current()) setMenu(null);
   else leave();
 }
