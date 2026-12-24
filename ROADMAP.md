@@ -73,8 +73,10 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - All nine channels tried play in 1080p without dropped frames. They start in 2.5 to 3.5 s, about a second slower than in 720p.
 - *Done when:* 1080p plays, or we know why it can't and 720p is unaffected.
 
-**Stage 3: Channels**
-- Now and next with progress, favourites and channel order synced with your account, categories, radio, live preview.
+**Stage 3: Channels** (done on the G1, 2026-12-24)
+- [x] Now and next with progress, favourites and channel order synced with your account, categories, radio.
+- [x] Live preview: the channel you watch goes on in a corner while you browse. It doesn't switch to the channel in focus, because each start takes 2 to 3 seconds and a stream session.
+- [ ] Favourites and order compared with Telekom's own app. Tried on the account from here: a change was saved, read back and restored.
 - *Done when:* the full list scrolls smoothly and favourites match Telekom's own app.
 
 **Stage 4: Programme guide**

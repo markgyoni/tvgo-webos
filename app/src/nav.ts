@@ -35,7 +35,7 @@ export function nearest(from: Box, boxes: Box[], direction: Direction): number {
   return best;
 }
 
-interface Layer { root: HTMLElement; back: () => void; last: HTMLElement | null }
+interface Layer { root: HTMLElement; back: () => void; last: HTMLElement | null; keys: (key: Key) => boolean }
 const layers: Layer[] = [];
 const lastInGroup = new WeakMap<Element, HTMLElement>();
 const top = (): Layer | undefined => layers[layers.length - 1];
@@ -78,9 +78,9 @@ function move(layer: Layer, direction: Direction): void {
   focusItem(last && group.contains(last) ? last : next);
 }
 
-/** Makes an element the place that the remote controls, until it goes away. */
-export function useLayer(root: () => HTMLElement, back: () => void): void {
-  const layer: Layer = { root: null as unknown as HTMLElement, back, last: null };
+/** Makes an element the place that the remote controls, until it goes away. `keys` sees each key first; true: it is done with. */
+export function useLayer(root: () => HTMLElement, back: () => void, keys: (key: Key) => boolean = () => false): void {
+  const layer: Layer = { root: null as unknown as HTMLElement, back, last: null, keys };
   onMount(() => { layer.root = root(); layers.push(layer); focusFirst(layer); });
   onCleanup(() => {
     layers.splice(layers.indexOf(layer), 1);
@@ -98,6 +98,7 @@ export function startNav(first: () => boolean, other: (key: Key, layered: boolea
     if (first()) return;
     if (e.repeat && (key === 'ok' || key === 'back')) return; // held down: once is enough
     if (layer) {
+      if (layer.keys(key)) return;
       if (key === 'up' || key === 'down' || key === 'left' || key === 'right') return move(layer, key);
       if (key === 'back') return layer.back();
       if (key === 'ok') { const item = focused(layer); if (item) item.click(); else focusFirst(layer); return; }

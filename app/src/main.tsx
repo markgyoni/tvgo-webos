@@ -4,7 +4,7 @@ import { Login } from './Login';
 import { Menu } from './Menu';
 import { startNav } from './nav';
 import { Controls } from './Controls';
-import { Banner, Notice, SleepSoon, Typed } from './Overlays';
+import { Banner, Message, Notice, Radio, SleepSoon, Typed } from './Overlays';
 import { language, theme } from './settings';
 import { begin, controls, loggingIn, menu, onKey, onPictureClick, onUse } from './state';
 import './style.css';
@@ -15,12 +15,14 @@ function App() {
   createEffect(() => { document.documentElement.lang = language(); });
   onMount(() => { startNav(onUse, onKey); void begin(video); });
   return <>
-    <video ref={video} onClick={onPictureClick} />
+    <video ref={video} classList={{ corner: !!menu() }} onClick={onPictureClick} />
+    <Radio />
     <Banner />
     <Show when={controls()}><Controls /></Show>
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
     <Notice />
+    <Message />
     <SleepSoon />
     <Typed />
   </>;

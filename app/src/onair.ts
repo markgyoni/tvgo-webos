@@ -1,0 +1,37 @@
+// What is on now and next, on every channel.
+import { createSignal } from 'solid-js';
+import type { Programme } from '../../shared/api';
+import { api, log } from './api';
+
+const MINUTE = 60000;
+const AHEAD = 180 * MINUTE, REFRESH = 10 * MINUTE;
+
+const [programmes, setProgrammes] = createSignal<Record<string, Programme[]>>({});
+/** Now, to a third of a minute: what depends on it is drawn again only then. */
+export const [clock, setClock] = createSignal(Date.now());
+let at = 0, loading = false;
+
+export async function loadOnAir(): Promise<void> {
+  const now = Date.now();
+  if (loading || document.hidden || now - at < REFRESH) return;
+  loading = true;
+  // Without a guide the channels still play.
+  try { setProgrammes(await api.guide(now, now + AHEAD)); at = now; } catch (e) { log('on air: ' + (e as Error).message); }
+  loading = false;
+}
+export function startClock(): void {
+  setInterval(() => { setClock(Date.now()); if (at) void loadOnAir(); }, MINUTE / 3);
+}
+
+export const airing = (id: string): Programme | undefined => programmes()[id]?.find((p) => p.start <= clock() && p.end > clock());
+export const following = (id: string): Programme | undefined => programmes()[id]?.find((p) => p.start > clock());
+/** How much of it is over, from 0 to 1. */
+export const progress = (p: Programme): number => Math.min(1, Math.max(0, (clock() - p.start) / (p.end - p.start)));
+
+const two = (n: number) => (n < 10 ? '0' : '') + n;
+export function hour(time: number): string { const d = new Date(time); return `${two(d.getHours())}:${two(d.getMinutes())}`; }
+/** Season and episode, and the episode's title: "S1 E4 · Title". */
+export function episode(p: Programme): string {
+  const number = p.number ? (p.season ? `S${p.season} E${p.number}` : `E${p.number}`) : '';
+  return [number, p.episode].filter(Boolean).join(' · ');
+}

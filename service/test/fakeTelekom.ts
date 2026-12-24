@@ -9,7 +9,7 @@ const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
 export interface Fake {
   url: string;
   /** What happened, for the tests to look at. */
-  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string };
+  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string; guide: string[] };
   /** The refresh token that works next. */
   refresh: string;
   /** Answers to give once, by path. */
@@ -20,12 +20,35 @@ export interface Fake {
   refuse: boolean;
   /** Hangs up on everyone, like a lost connection. */
   down: boolean;
+  favourites: number[];
+  order: number[];
   stop(): void;
+}
+
+const HOUR = 3600 * 1000;
+const SHOWS = ['Híradó', 'Reggeli műsor', 'Főzőklub', 'Az elveszett város titka és más történetek', 'Magazin', 'Kvíz', 'Dokumentumfilm'];
+/** Three hours of every channel. Lengths differ by channel, and some programmes go on into the next block. */
+function schedule(from: number): Record<string, unknown[]> {
+  const out: Record<string, unknown[]> = {}, iso = (t: number) => new Date(t).toISOString().replace('.000', '');
+  for (let i = 1; i <= 60; i++) {
+    if (i === 7) continue; // a channel without a guide
+    const length = [0.5, 1, 1.5, 2.5][i % 4]! * HOUR, list: unknown[] = [];
+    for (let n = Math.floor(from / length); n * length < from + 3 * HOUR; n++) {
+      const title = SHOWS[(n + i) % SHOWS.length]!;
+      list.push({
+        slot_type: 'schedule', program_id: `p${i}-${n}`, series_id: 's' + (n + i) % SHOWS.length, start_time: iso(n * length), end_time: iso((n + 1) * length),
+        description: title, episode_name: n % 2 ? 'Második rész' : null, season_number: 1, episode_number: n % 20, genres: [{ name: 'Magazin' }], ratings: '12+',
+        full_description: `${title}: miről szól ez az adás.`, content_flags: i % 2 ? [] : ['ct'],
+      });
+    }
+    out[1000 + i] = list;
+  }
+  return out;
 }
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, guide: [] }, favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
     if (fake.down) return req.socket.destroy();
@@ -68,12 +91,29 @@ export function startFake(port = 0): Promise<Fake> {
           const channels: unknown[] = [], serviceCollection_service_map: Record<string, unknown> = {}, services_map: Record<string, unknown> = {};
           for (let i = 60; i > 0; i--) {
             const name = NAMES[(i - 1) % NAMES.length]! + (i > NAMES.length ? ' ' + Math.ceil(i / NAMES.length) : '');
-            channels.push({ service_collection_id: i, title: name, channel_number: i, is_audio: i > 55, channel_logo: `${fake.url}/logo/${i}.svg` });
+            channels.push({ service_collection_id: i, title: name, channel_number: i, is_audio: i > 55, station_id: 1000 + i, is_catchup_enabled: i % 2 === 0, genres: i > 55 ? [] : [{ name: 'x', localised_name: i % 3 ? 'Szórakoztató' : 'Hírek' }], channel_logo: `${fake.url}/logo/${i}.svg` });
             serviceCollection_service_map[i] = { service_ids: ['s' + i] };
             services_map['s' + i] = { media_id: 'm' + i };
           }
           channels.push({ service_collection_id: 99, type: 'synthetic', title: 'Not a channel' });
           return json({ channels, serviceCollection_service_map, services_map });
+        }
+        case '/bff/epg/channel/favourite': {
+          if (req.method === 'POST') {
+            const { add_keys = [], delete_keys = [] } = JSON.parse(Buffer.concat(parts).toString()) as { add_keys?: number[]; delete_keys?: number[] };
+            fake.favourites = fake.favourites.filter((n) => delete_keys.indexOf(n) < 0).concat(add_keys);
+            return json({});
+          }
+          return json({ channels: fake.favourites.map((n) => ({ service_collection_id: n })) });
+        }
+        case '/bff/epg/channel/order':
+          if (req.method === 'POST') { fake.order = JSON.parse(Buffer.concat(parts).toString()).channel_order; return json({}); }
+          return json({ channel_order: fake.order });
+        case '/bff/epg/channel/schedules': {
+          const start = Date.parse(`${q.get('date')}T00:00:00Z`) + Number(q.get('hour_offset')) * HOUR;
+          fake.seen.guide.push(new Date(start).toISOString().slice(0, 13));
+          if (Math.abs(start - Date.now()) > 9 * 24 * HOUR) return json({ message: 'out of range' }, 400);
+          return json({ channels: schedule(start) });
         }
         case '/v1/client/registrations': fake.seen.registrations++; return amp({});
         case '/v1/client/roll':

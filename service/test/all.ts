@@ -4,11 +4,14 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
+import { Channel, Programme } from '../../shared/api';
 import { createEngine, Engine } from '../src/engine';
+import { freshFor } from '../src/guide';
 import { mask } from '../src/log';
 import { texts } from '../src/loginPage';
 import { askFullHd } from '../src/playback';
 import { State } from '../src/state';
+import { DAY, HOUR } from '../src/util';
 import { Fake, startFake } from './fakeTelekom';
 
 // Each Node version gets its own ports, so that they can run at the same time.
@@ -74,9 +77,62 @@ test('uses each refresh token once', true, async ({ fake, state }) => {
 test('lists channels in order, without the internal ids', true, async () => {
   const list = (await call(HERE + '/api/channels')).json;
   assert.strictEqual(list.length, 60);
-  assert.deepStrictEqual(Object.keys(list[0]).sort(), ['adult', 'id', 'logo', 'name', 'number', 'radio']);
+  assert.deepStrictEqual(Object.keys(list[0]).sort(), ['adult', 'catchup', 'favourite', 'genres', 'id', 'logo', 'name', 'number', 'radio']);
   assert.strictEqual(list[0].number, 1);
   assert.strictEqual(list[59].radio, true);
+});
+
+test('changes favourites and the order on the account', true, async ({ fake }) => {
+  const list = async (): Promise<Channel[]> => (await call(HERE + '/api/channels')).json;
+  const favourites = async () => (await list()).filter((c) => c.favourite).map((c) => c.id);
+  assert.deepStrictEqual(await favourites(), ['2', '42']);
+  await call(HERE + '/api/favourite', '{"id":"5","on":true}');
+  await call(HERE + '/api/favourite', '{"id":"2","on":false}');
+  assert.deepStrictEqual(await favourites(), ['5', '42']);
+  assert.strictEqual((await call(HERE + '/api/favourite', '{"id":"none","on":true}')).json.code, 'unknownChannel');
+  // Set in Telekom's own app since; 777 is not in the subscription.
+  fake.order = [3, 1, 777, 2];
+  await call(HERE + '/api/move', '{"id":"60","before":"1"}');
+  assert.deepStrictEqual((await list()).slice(0, 5).map((c) => c.id), ['3', '60', '1', '2', '4']);
+  assert.strictEqual(fake.order.length, 61);
+  assert.strictEqual(fake.order[3], 777);
+  await call(HERE + '/api/move', '{"id":"3","before":null}');
+  assert.strictEqual((await list())[59]!.id, '3');
+  const before = fake.order;
+  fake.once['/bff/epg/channel/order'] = { status: 500, body: {} };
+  assert.strictEqual((await call(HERE + '/api/move', '{"id":"3","before":"1"}')).status, 500);
+  assert.strictEqual(fake.order, before, 'nothing is saved without knowing the order');
+});
+
+test('lists channels even when the own lists fail', true, async ({ fake }) => {
+  fake.once['/bff/epg/channel/order'] = { status: 500, body: {} };
+  fake.once['/bff/epg/channel/favourite'] = { status: 500, body: {} };
+  assert.strictEqual((await call(HERE + '/api/channels')).json.length, 60);
+});
+
+test('keeps the guide on the TV', true, async ({ fake, stateFile }) => {
+  const block = 3 * HOUR, start = Math.floor(Date.now() / block) * block;
+  const get = async (from: number, to: number): Promise<Record<string, Programme[]>> => (await call(`${HERE}/api/guide?from=${from}&to=${to}`)).json;
+  const [d, same] = await Promise.all([get(start + 1, start + 2 * block), get(start + 1, start + block)]);
+  assert.strictEqual(fake.seen.guide.length, 2, 'each block is asked for once');
+  assert.ok(same['1']!.length < d['1']!.length);
+  assert.strictEqual(d['7'], undefined);
+  Object.keys(d).forEach((id) => d[id]!.forEach((p, i, all) => { if (i) assert.strictEqual(p.start, all[i - 1]!.end, 'no gap, nothing twice'); }));
+  const p = d['2']![0]!;
+  assert.strictEqual(p.catchup, true);
+  assert.strictEqual((p as { plot?: string }).plot, undefined);
+  assert.strictEqual((await call(`${HERE}/api/plot?channel=2&start=${p.start}`)).json.plot, p.title + ': miről szól ez az adás.');
+  await wait(50);
+  assert.strictEqual(fs.readdirSync(path.join(path.dirname(stateFile), 'guide')).length, 2);
+  assert.deepStrictEqual(await get(start + 20 * DAY, start + 20 * DAY + 1), {});
+  fake.down = true;
+  assert.ok((await get(start, start + 1))['1'], 'it still works offline');
+});
+
+test('knows how long the guide stays good', false, async () => {
+  assert.strictEqual(freshFor(0, 3 * HOUR), Infinity);
+  assert.strictEqual(freshFor(0, 3 * HOUR - 1), HOUR);
+  assert.strictEqual(freshFor(3 * DAY, 0), DAY / 2);
 });
 
 test('renews a token that Telekom refuses early', true, async ({ fake }) => {
@@ -162,6 +218,11 @@ test('passes media through', false, async ({ fake }) => {
   for (let i = 0; i < 30; i++) assert.strictEqual((await call(`${HERE}/p/http/${host}/media/segment`)).text, 'segment');
 });
 
+function empty(dir: string): void {
+  fs.readdirSync(dir).map((f) => path.join(dir, f)).forEach((f) => { if (fs.statSync(f).isDirectory()) empty(f); else fs.unlinkSync(f); });
+  fs.rmdirSync(dir);
+}
+
 async function assertRejects(p: Promise<unknown>, what: string): Promise<void> {
   let failed = false;
   try { await p; } catch (e) { failed = true; }
@@ -184,8 +245,7 @@ async function assertRejects(p: Promise<unknown>, what: string): Promise<void> {
     }
     await engine.end();
     fake.stop();
-    fs.readdirSync(dir).forEach((f) => fs.unlinkSync(path.join(dir, f)));
-    fs.rmdirSync(dir);
+    empty(dir);
   }
   console.log(`node ${process.version}: ${tests.length - failures} of ${tests.length} passed`);
   process.exit(failures ? 1 : 0);

@@ -1,18 +1,37 @@
 // Shown over the picture: dark in both themes, so that they stay readable.
 import { Show } from 'solid-js';
 import { t } from './i18n';
-import { banner, controls, menu, typed } from './state';
+import { Bar } from './Channels';
+import { airing, following, hour } from './onair';
+import { banner, controls, menu, message, typed } from './state';
 import { current, picture, problem, sleepSoon } from './watch';
 
 export function ChannelLine() {
-  return <Show when={current()}>{(c) =>
+  const now = () => airing(current()!.id), next = () => following(current()!.id);
+  return <Show when={current()}>{(c) => <>
     <div class="line">
       <span class="number">{c().number}</span>
       <img src={c().logo} alt="" />
       <span class="name">{c().name}</span>
       <span class="picture">{picture() ?? (problem() ? '' : t('starting'))}</span>
-    </div>}
+    </div>
+    <Show when={now()}>{(p) => <div class="onair">
+      <span class="title">{p().title}</span><span class="when">{hour(p().start)}–{hour(p().end)}</span>
+      <Show when={next()}>{(n) => <span class="next">{hour(n().start)} {n().title}</span>}</Show>
+      <Bar of={p()} />
+    </div>}</Show>
+  </>}</Show>;
+}
+
+/** For radio that sends no picture of its own; Telekom's do. */
+export function Radio() {
+  return <Show when={current()?.radio && picture() === '' && !menu() && !problem() && current()}>{(c) =>
+    <div class="radio"><img src={c().logo} alt="" /><p>{c().name}</p></div>}
   </Show>;
+}
+
+export function Message() {
+  return <Show when={message()}>{(m) => <div class="notice calm" role="alert">{t(m())}</div>}</Show>;
 }
 
 export function Banner() {

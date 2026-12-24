@@ -1,9 +1,10 @@
 import { For, Match, Switch, type JSX } from 'solid-js';
+import { Channels, movingKey } from './Channels';
 import { t, type Text } from './i18n';
 import { useLayer } from './nav';
 import { language, quality, setLanguage, setQuality, setTheme, theme } from './settings';
-import { channels, closeMenu, menu, setMenu, status, type Menu as Tab } from './state';
-import { current, play, restart } from './watch';
+import { closeMenu, menu, setMenu, status, type Menu as Tab } from './state';
+import { restart } from './watch';
 
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
@@ -12,7 +13,7 @@ const TABS: { id: Tab; icon: string }[] = [
 
 export function Menu() {
   let root!: HTMLDivElement;
-  useLayer(() => root, closeMenu);
+  useLayer(() => root, closeMenu, movingKey);
   return <div class="menu" ref={root}>
     <nav class="rail" data-group>
       <For each={TABS}>{(tab) =>
@@ -26,20 +27,6 @@ export function Menu() {
       <Match when={menu() === 'channels'}><Channels /></Match>
       <Match when={menu() === 'settings'}><Settings /></Match>
     </Switch>
-  </div>;
-}
-
-function Channels() {
-  return <div class="panel" data-group data-scroll>
-    <For each={channels()}>{(c, i) => {
-      const on = () => c.id === current()?.id;
-      const choose = () => { setMenu(null); if (!on()) play(c); };
-      return <button class="row" classList={{ on: on() }} data-nav data-first={on() || (!current() && i() === 0) ? '' : undefined} onClick={choose}>
-        <span class="number">{c.number}</span>
-        <img src={c.logo} alt="" loading="lazy" />
-        <span class="name">{c.name}</span>
-      </button>;
-    }}</For>
   </div>;
 }
 

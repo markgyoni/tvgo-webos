@@ -1,8 +1,11 @@
 // What is on screen, and what the remote does while watching.
 import { batch, createSignal } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import type { Channel, Status } from '../../shared/api';
 import { api, leave, log, startService } from './api';
+import type { Text } from './i18n';
 import type { Key } from './nav';
+import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
 import { lastChannel } from './settings';
 import { current, play, previous, setProblem, sleepIn, sleepSoon, startWatching } from './watch';
@@ -22,7 +25,14 @@ function fading<T>(ms: number) {
 }
 
 export const [status, setStatus] = createSignal<Status | null>(null);
-export const [channels, setChannels] = createSignal<Channel[]>([]);
+// A store, so that a changed channel or order redraws only what changed.
+const [store, setStore] = createStore<{ channels: Channel[] }>({ channels: [] });
+export const channels = (): Channel[] => store.channels;
+const setChannels = (list: Channel[]) => setStore('channels', reconcile(list, { key: 'id' }));
+/** The category chosen in the channel list; empty for all. */
+export const [category, setCategory] = createSignal('');
+/** A short message, shown for a moment. */
+export const [message, setMessage] = fading<Text>(5000);
 export const [loggingIn, setLoggingIn] = createSignal(false);
 export const [menu, setMenu] = createSignal<Menu | null>(null);
 /** The channel's name and number, shown for a moment. */
@@ -33,6 +43,24 @@ export const [picker, setPicker] = createSignal<Picker | null>(null);
 const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;
 
+let loadedAt = 0;
+/** Favourites and the order may have been changed in Telekom's own app. */
+function refreshChannels(): void {
+  if (Date.now() - loadedAt < 5 * 60000 || !channels().length) return;
+  loadedAt = Date.now();
+  api.channels().then(setChannels, (e: Error) => log('channels: ' + e.message));
+}
+/** Shows a change at once, and takes it back if Telekom does not accept it. */
+function change(list: Channel[], save: Promise<object>): void {
+  const before = channels().map((c) => ({ ...c }));
+  setChannels(list.map((c) => ({ ...c })));
+  save.catch((e: Error) => { log('not saved: ' + e.message); setChannels(before); setMessage('notSaved'); });
+}
+export function setFavourite(channel: Channel, on: boolean): void {
+  change(channels().map((c) => (c.id === channel.id ? { ...c, favourite: on } : c)), api.favourite(channel.id, on));
+}
+export function moveChannel(list: Channel[], id: string, before: string | null): void { change(list, api.move(id, before)); }
+
 function login(): void { batch(() => { setMenu(null); closeControls(); setLoggingIn(true); }); }
 
 /** Loads the channels and goes on with the last one. */
@@ -41,6 +69,8 @@ export async function enter(): Promise<void> {
     const s = await api.status();
     if (!s.loggedIn) return login();
     const list = await api.channels();
+    loadedAt = Date.now();
+    void loadOnAir();
     batch(() => { setChannels(list); setLoggingIn(false); setProblem(null); });
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
     const last = list.find((c) => c.id === lastChannel.get());
@@ -60,6 +90,8 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
     log('player: ' + (e as Error).message);
     return void setProblem({ ...explain(e), retrying: false });
   }
+  startClock();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshChannels(); void loadOnAir(); } });
   await enter();
 }
 
@@ -88,7 +120,7 @@ export function closeMenu(): void {
   else if (current()) setMenu(null);
   else leave();
 }
-export function openMenu(): void { batch(() => { closeControls(); setMenu('channels'); }); }
+export function openMenu(): void { refreshChannels(); void loadOnAir(); batch(() => { closeControls(); setMenu('channels'); }); }
 export function closeControls(): void { batch(() => { setPicker(null); setControls(null); }); }
 
 /** Sees every use of the remote first. True: it did its work here and goes no further. */

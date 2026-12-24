@@ -94,16 +94,34 @@ async function attach(b, page, begin, end) {
 
 const focus = (selector) => `!!document.activeElement.closest(${JSON.stringify(selector)})`;
 const row = (n) => `$text('.number', document.activeElement) === '${n}'`;
+const listed = (n) => `!!document.querySelector('.rows') && document.querySelector('.rows').offsetHeight === ${n} * 112`;
 const body = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
 
 async function watch(b) {
   const p = await open(b, 'hu');
   try {
-    await p.until('60 channels', `document.querySelectorAll('.row').length === 60`);
+    await p.until('60 channels', listed(60));
     await p.until('focus on the first channel', row(1));
     await p.key('down'); await p.key('down'); await p.key('down'); await p.key('up');
     await p.until('focus on the third channel', row(3));
+    await p.until('what is on', `/\\d\\d:\\d\\d–/.test($text('.about .when')) && $text('.about .plot').includes('miről szól') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .bar').length + 1`);
     await p.shot('channels');
+    // Favourites: on channel 3, which was not one.
+    await p.key('right'); await p.until('the favourite button', `document.activeElement.textContent === 'Kedvenc'`);
+    await p.key('ok'); await p.until('the star', `!!document.querySelector('.row[data-id="3"] .star') && document.activeElement.textContent === 'Nem kedvenc'`);
+    // Moving, given up half-way: the browsers share one account, and the order is the others' too.
+    await p.key('down'); await p.key('ok');
+    await p.until('the row to move', `!!document.querySelector('.row.moved') && ` + row(3));
+    await p.key('up'); await p.key('up'); await p.key('up');
+    await p.until('it to be the first', `document.activeElement.style.top === '0px' && ` + row(3));
+    await p.shot('moving');
+    await p.key('back');
+    await p.until('the old order', `document.activeElement.style.top === '224px' && !document.querySelector('.moved') && ` + row(3));
+    await p.key('left'); await p.until('the categories', focus('.categories'));
+    await p.key('down'); await p.key('ok');
+    await p.until('only favourites', `document.querySelector('.rows').offsetHeight < 60 * 112 && !!document.querySelector('.row[data-id="3"]') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .star').length`);
+    await p.key('right'); await p.until('the channel used last', row(3));
+    await p.shot('favourites');
     await p.key('ok');
     await p.until('the menu to close', `!document.querySelector('.menu')`);
     if (b.simulator) await p.until('the refusal', body('nincs benne az előfizetésedben'));
@@ -142,10 +160,14 @@ async function watch(b) {
     }
     await p.key('up');
     await p.until('the list at the current channel', row(42));
+    await p.key('left'); await p.key('up'); await p.key('ok');
+    await p.until('all channels', listed(60));
+    await p.key('back'); await p.until('the picture', `!document.querySelector('.menu')`);
+    await p.key('up'); await p.until('the current channel', row(42));
     await p.until('the focused row to be in view', `(() => { const r = document.activeElement.getBoundingClientRect(); return r.top > innerHeight * .28 && r.bottom < innerHeight * .72; })()`);
-    await p.key('left'); await p.until('the rail', focus('.rail'));
-    await p.key('right'); await p.until('the row used last', row(42));
-    await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.key('left'); await p.key('left'); await p.until('the rail', focus('.rail'));
+    await p.key('right'); await p.key('right'); await p.until('the row used last', row(42));
+    await p.key('left'); await p.key('left'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');
@@ -170,7 +192,7 @@ async function watch(b) {
 async function recover(b, tell, gathered) {
   const p = await open(b, 'en');
   try {
-    await p.until('60 channels', `document.querySelectorAll('.row').length === 60`);
+    await p.until('60 channels', listed(60));
     await p.key('ok');
     await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
     await gathered();

@@ -23,7 +23,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button:focus { background: var(--accent); color: var(--on-accent); }
 video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
 
-.menu { position: absolute; left: 0; top: 0; bottom: 0; display: flex; }
+.menu { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; background: var(--page); }
+/* While a menu is open the picture goes on in its corner. */
+video.corner { left: 1300px; top: 40px; width: 580px; height: 326px; z-index: 1; }
 .rail { width: 200px; padding: 40px 16px; background: var(--rail); }
 .rail button { display: block; width: 100%; padding: 20px 4px; margin-bottom: 16px; border-radius: 16px; text-align: center; font-size: 24px; }
 .rail button.on { color: var(--mark); }
@@ -31,12 +33,42 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; backgrou
 .rail svg { display: block; width: 48px; height: 48px; margin: 0 auto 8px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .panel { position: relative; width: 760px; padding: 32px 24px; background: var(--panel); overflow: hidden; }
 
-.row { display: flex; align-items: center; width: 100%; height: 92px; padding: 0 24px; border-radius: 16px; white-space: nowrap; }
-.row .number { flex: none; width: 84px; color: var(--quiet); }
-.row img { flex: none; width: 104px; height: 60px; margin-right: 28px; padding: 6px; border-radius: 8px; object-fit: contain; background: #26242d; }
-.row .name { overflow: hidden; text-overflow: ellipsis; }
+.categories { width: 300px; padding: 32px 12px; overflow: hidden; background: var(--rail); }
+.categories button { display: block; width: 100%; height: 80px; padding: 0 20px; border-radius: 16px; font-size: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.categories button.on { color: var(--mark); font-weight: bold; }
+.categories button:focus { color: var(--on-accent); }
+
+.list { position: relative; width: 760px; padding: 32px 16px; overflow: hidden; will-change: transform; }
+.rows { position: relative; }
+.row { position: absolute; left: 0; display: flex; align-items: center; width: 100%; height: 112px; padding: 0 20px; border-radius: 16px; white-space: nowrap; contain: strict; }
+.row .number { flex: none; width: 72px; font-size: 28px; color: var(--quiet); }
+.row img { flex: none; width: 112px; height: 68px; margin-right: 24px; padding: 6px; border-radius: 8px; object-fit: contain; background: #26242d; }
+.row .what { flex: 1; min-width: 0; }
+.row .name, .row .title { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 40px; }
+.row .title { font-size: 26px; line-height: 34px; color: var(--quiet); }
+.row .star { width: 28px; height: 28px; margin-left: 12px; vertical-align: -3px; fill: var(--mark); }
 .row.on .name { color: var(--mark); font-weight: bold; }
-.row:focus .number, .row:focus .name { color: var(--on-accent); }
+.row:focus .number, .row:focus .name, .row:focus .title { color: var(--on-accent); }
+.row:focus .star { fill: var(--on-accent); }
+.row.moved:focus { box-shadow: inset 0 0 0 6px var(--text); }
+.moving .row:not(.moved) { opacity: .55; }
+.empty { padding: 24px; color: var(--quiet); }
+
+.bar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: rgba(128, 122, 138, .45); }
+.bar span { display: block; height: 100%; background: var(--accent); }
+button:focus .bar { background: rgba(27, 15, 10, .25); }
+button:focus .bar span { background: var(--on-accent); }
+
+.about { position: absolute; left: 1300px; top: 398px; width: 580px; bottom: 40px; }
+.about h2 { font-size: 28px; color: var(--quiet); }
+.about h1 { margin: 4px 0; font-size: 40px; line-height: 48px; font-weight: bold; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.about .when, .about .next { font-size: 28px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about .plot { margin-top: 20px; font-size: 26px; line-height: 36px; max-height: 180px; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.about .plot:empty { display: none; }
+.about .next { margin-top: 20px; }
+.actions { position: absolute; bottom: 0; left: 0; right: 0; }
+.actions button { display: block; width: 100%; height: 80px; margin-top: 16px; border-radius: 16px; text-align: center; background: var(--raised); }
+.actions button:focus { background: var(--accent); }
 
 .settings { padding: 48px 56px; }
 .settings h1 { font-size: 48px; }
@@ -62,18 +94,25 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; backgrou
 .line .number { margin-right: 32px; opacity: .7; }
 .line img { height: 76px; max-width: 180px; margin-right: 32px; object-fit: contain; }
 .line .picture { margin-left: auto; font-size: 28px; opacity: .75; }
+.onair { position: relative; display: flex; margin-top: 16px; padding-bottom: 18px; font-size: 32px; white-space: nowrap; }
+.onair .title { overflow: hidden; text-overflow: ellipsis; }
+.onair .when { flex: none; margin: 0 48px 0 24px; opacity: .75; }
+.onair .next { margin-left: auto; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
+.onair .bar { position: absolute; left: 0; right: 0; bottom: 0; }
+.radio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; color: var(--video-text); font-size: 56px; }
+.radio img { height: 240px; max-width: 640px; margin-bottom: 40px; object-fit: contain; }
 .buttons { display: flex; margin: 24px -8px 0; }
 .buttons button { min-width: 200px; max-width: 400px; height: 104px; margin: 0 8px; padding: 0 28px; border-radius: 16px; background: #312e3a; }
 .buttons button:focus { background: var(--accent); }
 .buttons span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .buttons .value { font-size: 26px; opacity: .8; }
-.choicelist { position: absolute; right: 80px; bottom: 336px; width: 560px; padding: 28px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
+.choicelist { position: absolute; right: 80px; bottom: 410px; width: 560px; padding: 28px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
 .choicelist h2 { margin: 0 24px 16px; font-size: 32px; opacity: .75; }
 .choicelist .scroll { max-height: 560px; overflow: hidden; }
 .choicelist button { display: block; width: 100%; height: 80px; padding: 0 24px; border-radius: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choicelist button.on { color: #ff9a75; font-weight: bold; }
 .choicelist button:focus { color: var(--on-accent); }
-.notice { position: absolute; right: 80px; top: 60px; max-width: 860px; padding: 28px 40px; border-radius: 20px; background: var(--bad); color: #fff; }
+.notice { z-index: 2; position: absolute; right: 80px; top: 60px; max-width: 860px; padding: 28px 40px; border-radius: 20px; background: var(--bad); color: #fff; }
 .notice.calm { background: var(--video-panel); color: var(--video-text); }
 .notice .again { margin-top: 8px; font-size: 28px; opacity: .85; }
-.typed { position: absolute; right: 80px; top: 60px; min-width: 160px; padding: 12px 36px; border-radius: 20px; background: var(--video-panel); color: var(--video-text); font-size: 72px; text-align: center; }
+.typed { z-index: 2; position: absolute; right: 80px; top: 60px; min-width: 160px; padding: 12px 36px; border-radius: 20px; background: var(--video-panel); color: var(--video-text); font-size: 72px; text-align: center; }

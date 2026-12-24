@@ -1,7 +1,10 @@
 // The TV GO engine: puts the parts together and serves the app on 127.0.0.1.
 import * as http from 'http';
+import * as path from 'path';
+import { URLSearchParams } from 'url';
 import { Failure, PORT, Status } from '../../shared/api';
 import { createChannels } from './channels';
+import { createGuide } from './guide';
 import { createHttp } from './http';
 import { createLog } from './log';
 import { createLogin } from './login';
@@ -42,6 +45,7 @@ export function createEngine(o: Options): Engine {
   const net = createHttp(o.certs);
   const login = createLogin(net, store, log, createTelekom(net, store, log, base), () => channels.forget());
   const channels = createChannels(login, log);
+  const guide = createGuide(login, channels, log, path.join(path.dirname(o.stateFile), 'guide'));
   const playback = createPlayback(net, store, log, login, channels, base, o.amp || AMP);
   const page = createLoginPage(login, log, o.loginPort || LOGIN_PORT);
   const media = createProxy(net, log, base);
@@ -51,6 +55,7 @@ export function createEngine(o: Options): Engine {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (route.indexOf('GET /p/') === 0) return media(req, res);
     const ok = (v: unknown) => send(res, 200, JSON.stringify(v));
+    const query = new URLSearchParams((req.url || '').split('?')[1] || '');
     const body = async () => (await readBody(req)).toString('utf8');
     switch (route) {
       case 'GET /api/status': {
@@ -59,7 +64,19 @@ export function createEngine(o: Options): Engine {
       }
       case 'GET /api/login-page': return ok(await page.open());
       case 'GET /api/channels':
-        return ok((await channels.list()).map(({ id, name, number, logo, radio, adult }) => ({ id, name, number, logo, radio, adult })));
+        return ok((await channels.list()).map(({ mediaId, stationId, ...shown }) => shown));
+      case 'GET /api/guide': return ok(await guide.between(Number(query.get('from')), Number(query.get('to'))));
+      case 'GET /api/plot': return ok({ plot: await guide.plot(query.get('channel') || '', Number(query.get('start'))) });
+      case 'POST /api/favourite': {
+        const { id, on } = JSON.parse(await body()) as { id: string; on: boolean };
+        await channels.setFavourite(id, on);
+        return ok({});
+      }
+      case 'POST /api/move': {
+        const { id, before } = JSON.parse(await body()) as { id: string; before: string | null };
+        await channels.move(id, before);
+        return ok({});
+      }
       case 'POST /api/log': log('app: ' + (await body()).slice(0, 1000)); return ok({});
       case 'POST /api/play': return ok(await playback.play((JSON.parse(await body()) as { id: string }).id));
       case 'POST /api/stop': await playback.stop(); return ok({});

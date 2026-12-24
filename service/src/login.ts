@@ -14,7 +14,7 @@ export interface Login {
   token(): Promise<string>;
   account(fresh?: boolean): Promise<Account>;
   /** A call as the logged-in user; renews the token or re-adds the device when Telekom asks for it. */
-  call<T>(path: string, flow: string, step: string, params?: Params): Promise<T>;
+  call<T>(path: string, flow: string, step: string, params?: Params, body?: unknown): Promise<T>;
 }
 
 export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom, onNewLogin: () => void): Login {
@@ -70,8 +70,8 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
     return st.access_token!;
   }
 
-  async function call<T>(path: string, flow: string, step: string, params?: Params, noReadd?: boolean): Promise<T> {
-    const send = async () => telekom.bff(path, flow, step, params, await token(), st.account);
+  async function call<T>(path: string, flow: string, step: string, params?: Params, body?: unknown, noReadd?: boolean): Promise<T> {
+    const send = async () => telekom.bff(path, flow, step, params, await token(), st.account, body);
     let r = await send();
     if (r.status === 401) {
       const removed = r.text().indexOf('device was removed') >= 0;
@@ -84,7 +84,7 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
   async function account(fresh?: boolean): Promise<Account> {
     if (fresh || !st.account || Date.now() - (st.account_at || 0) > DAY / 4) {
       delete st.account;
-      st.account = await call<Account>('/user/account', 'START_UP', 'GET_USER_ACCOUNT', { fresh_login: fresh ? 'true' : 'false' }, fresh);
+      st.account = await call<Account>('/user/account', 'START_UP', 'GET_USER_ACCOUNT', { fresh_login: fresh ? 'true' : 'false' }, undefined, fresh);
       st.account_at = Date.now();
       if (fresh) delete st.registered;
       store.save();
@@ -113,6 +113,6 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
     },
     token,
     account,
-    call: (path, flow, step, params) => call(path, flow, step, params),
+    call: (path, flow, step, params, body) => call(path, flow, step, params, body),
   };
 }

@@ -14,6 +14,7 @@ Unofficial Magyar Telekom TV GO player for LG webOS TVs, used with the owner's o
 - `node scripts/nodes.js --guest`: checks the real Telekom calls that need no login, on every Node version.
 - `bash scripts/tv.sh install|launch|close|log`: the rooted TV, over SSH (override with `TV=` and `KEY=`), or a Developer Mode TV with `DEVICE=<ares name>`. `install` builds first and keeps the login.
 - `node scripts/shot.js out.png [keys…] [--eval code]`: presses keys on the rooted TV over DevTools (port 9998), then takes a screenshot.
+- `node scripts/smooth.js`: how fast the channel list opens and scrolls on the rooted TV.
 - `node scripts/soak.js [minutes]`: watches the app play on the rooted TV and reports every interruption.
 - `pnpm icons`: redraw the icons and start screen from `assets/icon.svg`.
 
@@ -21,12 +22,14 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 
 ## Architecture
 
-- `app/src/`: the interface, SolidJS. `state.ts` holds what is on screen, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves focus with the remote (`data-nav` items, `data-group` containers, `useLayer` per screen), `i18n.ts` all texts, `settings.ts` theme and language.
-- `service/src/`: webOS JS service. `main.ts` runs while the app stays subscribed to its `start` method; `engine.ts` puts the parts together and serves the app on `127.0.0.1:47810`. Everything Telekom-specific is in `telekom.ts`, `login.ts`, `channels.ts` and `playback.ts`; `proxy.ts` passes media through.
+- `app/src/`: the interface, SolidJS. `state.ts` holds what is on screen, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves focus with the remote (`data-nav` items, `data-group` containers, `useLayer` per screen), `onair.ts` what is on now, `Rows.tsx` long lists of which only the visible part exists, `i18n.ts` all texts, `settings.ts` theme and language.
+- `service/src/`: webOS JS service. `main.ts` runs while the app stays subscribed to its `start` method; `engine.ts` puts the parts together and serves the app on `127.0.0.1:47810`. Everything Telekom-specific is in `telekom.ts`, `login.ts`, `channels.ts`, `guide.ts` and `playback.ts`; `proxy.ts` passes media through.
 - `shared/api.ts`: what the two say to each other. The service names errors with a code; the app turns it into a text.
 - `service/test/fakeTelekom.ts`: the stand-in for Telekom, used by the service's tests, the browser tests and `pnpm dev:service`.
 - `scripts/build.js` builds both into `dist/`. The app is one plain script, because TVs refuse module scripts from local files.
 - Login: `loginPage.ts` opens a page on port 47913 only while the login screen shows. The user logs in on a phone or computer and pastes back the final address, which holds the refresh token.
+- Guide: `guide.ts` keeps Telekom's 3-hour blocks (1.5 MB each, slimmed down) in the service's `guide/` folder and uses old ones when Telekom can't be reached.
+- Favourites are set by channel number, the order by channel id. `move` reads the account's order again first, so that a stale list can't overwrite it.
 - Playing a channel: close open sessions, register the device, `roll` (returns the manifest), licence through `/api/license`, then beacons until stopped. Starts and stops wait for each other.
 - 1080p: the service rewrites the manifest's device class (`askFullHd` in `playback.ts`). Such a stream ends after six hours, so `watch.ts` opens it again before that; if it is refused, `player.ts` plays the usual 720p one.
 

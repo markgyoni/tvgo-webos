@@ -1,4 +1,4 @@
-import { APP_ID, Channel, Failure, LoginPage, PORT, Status, Stream } from '../../shared/api';
+import { APP_ID, Channel, Failure, LoginPage, PORT, Programme, Status, Stream } from '../../shared/api';
 
 export const SERVICE = `http://127.0.0.1:${PORT}`;
 
@@ -20,6 +20,10 @@ export const api = {
   status: () => call<Status>('status'),
   loginPage: () => call<LoginPage>('login-page'),
   channels: () => call<Channel[]>('channels'),
+  guide: (from: number, to: number) => call<Record<string, Programme[]>>(`guide?from=${from}&to=${to}`),
+  plot: (channel: string, start: number) => call<{ plot: string }>(`plot?channel=${encodeURIComponent(channel)}&start=${start}`),
+  favourite: (id: string, on: boolean) => call<object>('favourite', { id, on }),
+  move: (id: string, before: string | null) => call<object>('move', { id, before }),
   play: (id: string) => call<Stream>('play', { id }),
   stop: () => call<object>('stop', {}),
 };
