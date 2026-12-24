@@ -7,7 +7,10 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(SERVICE + '/api/' + path, body === undefined ? {} : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+  let r: Response;
+  try {
+    r = await fetch(SERVICE + '/api/' + path, body === undefined ? {} : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+  } catch (e) { throw new ApiError('no answer from the service', 'service', false); }
   const d = await r.json() as T & Failure;
   if (!r.ok) throw new ApiError(d.error || 'HTTP ' + r.status, d.code || 'internal', !!d.needLogin);
   return d;

@@ -89,12 +89,13 @@ export function useLayer(root: () => HTMLElement, back: () => void): void {
   });
 }
 
-/** Listens to the remote. `other` gets the keys that no open layer uses. */
-export function startNav(other: (key: Key, layered: boolean) => void): void {
+/** Listens to the remote. `first` sees every use and can keep it to itself; `other` gets the keys that no open layer uses. */
+export function startNav(first: () => boolean, other: (key: Key, layered: boolean) => void): void {
   document.addEventListener('keydown', (e) => {
     const key = keyOf(e.keyCode), layer = top();
     if (!key) return;
     e.preventDefault();
+    if (first()) return;
     if (e.repeat && (key === 'ok' || key === 'back')) return; // held down: once is enough
     if (layer) {
       if (key === 'up' || key === 'down' || key === 'left' || key === 'right') return move(layer, key);
@@ -108,6 +109,7 @@ export function startNav(other: (key: Key, layered: boolean) => void): void {
     // A list scrolling under a still pointer also sends this event; it must not steal the focus.
     if (e.clientX === x && e.clientY === y) return;
     x = e.clientX; y = e.clientY;
+    if (first()) return;
     const layer = top(), item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-nav]') : null;
     if (layer && item && layer.root.contains(item) && item !== document.activeElement) focusItem(item, false);
   });

@@ -20,8 +20,11 @@ export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? '
 export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'light'], 'dark');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
 
+const note = (key: string) => ({
+  get: (): string | null => { try { return localStorage.getItem(key); } catch (e) { return null; } },
+  set: (value: string): void => { try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ } },
+});
 // The demo's key, so the last channel carries over.
-export const lastChannel = {
-  get: (): string | null => { try { return localStorage.getItem('last'); } catch (e) { return null; } },
-  set: (id: string): void => { try { localStorage.setItem('last', id); } catch (e) { /* not remembered */ } },
-};
+export const lastChannel = note('last');
+/** Languages chosen last; empty subtitles mean off. */
+export const preferred = { audio: note('audio'), subtitles: note('subtitles') };

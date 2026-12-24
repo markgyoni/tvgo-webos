@@ -118,7 +118,29 @@ async function watch(b) {
     await p.until('the typed number', `$text('.typed') === '42'`);
     if (b.simulator) await p.until('the number to go', `!$text('.typed')`);
     else await p.until('channel 42', `$text('.banner .number') === '42'`);
-    await p.key('ok');
+    if (!b.simulator) {
+      await p.key('0');
+      await p.until('the previous channel', `$text('.banner .number') === '4'`);
+      await p.until('its picture', `/×/.test($text('.banner .picture'))`);
+      await p.key('ok'); await p.until('the buttons', focus('.controls'));
+      await p.key('right'); await p.key('right'); await p.key('ok');
+      await p.until('the audio tracks', `$text('.choicelist h2') === 'Hang' && document.querySelectorAll('.choicelist button').length > 3 && !!document.activeElement.closest('.choicelist')`);
+      await p.shot('audio');
+      const before = await p.run(`$text('.on', document.querySelector('.choicelist'))`);
+      await p.key(before.startsWith('Olasz') ? 'up' : 'down');
+      const chosen = await p.run(`document.activeElement.textContent`);
+      await p.key('ok');
+      await p.until(`the audio to change from ${before} to ${chosen}`, `!document.querySelector('.choicelist') && [...document.querySelectorAll('.controls .value')].some((e) => e.textContent === ${JSON.stringify(chosen)})`);
+      await p.until('focus back on the button', focus('.controls'));
+      await p.key('right'); await p.key('right'); await p.key('ok');
+      await p.until('the sleep timer', `$text('.choicelist h2') === 'Elalvás'`);
+      await p.key('down'); await p.key('ok');
+      await p.until('the time left', body('15 perc'));
+      await p.shot('controls');
+      await p.key('back'); await p.until('the buttons to go', `!document.querySelector('.controls')`);
+      await p.key('0'); await p.until('channel 42 again', `$text('.banner .number') === '42'`);
+    }
+    await p.key('up');
     await p.until('the list at the current channel', row(42));
     await p.until('the focused row to be in view', `(() => { const r = document.activeElement.getBoundingClientRect(); return r.top > innerHeight * .28 && r.bottom < innerHeight * .72; })()`);
     await p.key('left'); await p.until('the rail', focus('.rail'));
@@ -144,6 +166,25 @@ async function watch(b) {
   } catch (e) { await p.shot('FAILED').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
+/** Telekom goes away while a channel starts, and comes back. */
+async function recover(b, tell, gathered) {
+  const p = await open(b, 'en');
+  try {
+    await p.until('60 channels', `document.querySelectorAll('.row').length === 60`);
+    await p.key('ok');
+    await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
+    await gathered();
+    tell('down');
+    await p.key('channelUp');
+    await p.until('the explanation', body('Telekom cannot be reached') + ' && ' + body('Trying again'));
+    await p.shot('trouble');
+    await gathered();
+    tell('up');
+    await p.until('the picture to come back', `!document.querySelector('.notice') && document.querySelector('video').currentTime > 0.3`, 20000);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-recover').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
 async function login(b) {
   const p = await open(b, b.chromium === 87 ? 'hu' : 'en');
   try {
@@ -155,12 +196,12 @@ async function login(b) {
 }
 
 async function withService(args, job) {
-  const s = spawn(process.execPath, [join(root, 'dist/test/fake.cjs'), ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const s = spawn(process.execPath, [join(root, 'dist/test/fake.cjs'), ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
   let out = '';
   s.stdout.on('data', (d) => { out += d; });
   for (let i = 0; i < 50 && !out.includes(' on, node'); i++) await wait(100);
   if (s.exitCode !== null) throw new Error('the service did not start; is another one running?\n' + out);
-  try { return await job(); } finally { s.kill(); writeFileSync(join(root, 'dist', `service${args.join('')}.log`), out); }
+  try { return await job((line) => s.stdin.write(line + '\n')); } finally { s.kill(); writeFileSync(join(root, 'dist', `service${args.join('')}.log`), out); }
 }
 
 const only = process.argv.slice(2).map(Number);
@@ -173,5 +214,14 @@ const all = (name, job) => Promise.all(chosen.map(async (b) => {
 // Playing the test stream crashes LG's Simulator (1.5.0), which has no DRM for real channels either: there every channel is refused.
 const simulator = process.argv.includes('--simulator');
 await withService(simulator ? ['--no-stream'] : [], () => all(simulator ? 'menus' : 'watching', watch));
+if (!simulator) {
+  // All browsers share the service, so they wait for each other before it goes away and before it comes back.
+  await withService([], (tell) => {
+    let waiting = [], left = chosen.length;
+    const check = () => { if (waiting.length >= left) { waiting.forEach((ok) => ok()); waiting = []; } };
+    const gathered = () => new Promise((ok) => { waiting.push(ok); check(); });
+    return all('recovery', (b) => recover(b, tell, gathered).finally(() => { left--; check(); }));
+  });
+}
 await withService(['--login'], () => all('login', login));
 process.exit(failed ? 1 : 0);

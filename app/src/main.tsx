@@ -3,22 +3,25 @@ import { render } from 'solid-js/web';
 import { Login } from './Login';
 import { Menu } from './Menu';
 import { startNav } from './nav';
-import { Banner, Notice, Typed } from './Overlays';
+import { Controls } from './Controls';
+import { Banner, Notice, SleepSoon, Typed } from './Overlays';
 import { language, theme } from './settings';
-import { begin, loggingIn, menu, onKey } from './state';
+import { begin, controls, loggingIn, menu, onKey, onPictureClick, onUse } from './state';
 import './style.css';
 
 function App() {
   let video!: HTMLVideoElement;
   createEffect(() => { document.documentElement.dataset.theme = theme(); });
   createEffect(() => { document.documentElement.lang = language(); });
-  onMount(() => { startNav(onKey); void begin(video); });
+  onMount(() => { startNav(onUse, onKey); void begin(video); });
   return <>
-    <video ref={video} />
+    <video ref={video} onClick={onPictureClick} />
     <Banner />
+    <Show when={controls()}><Controls /></Show>
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
     <Notice />
+    <SleepSoon />
     <Typed />
   </>;
 }

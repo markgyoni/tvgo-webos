@@ -2,29 +2,47 @@ import shaka from 'shaka-player/dist/shaka-player.dash.js';
 import type { Channel } from '../../shared/api';
 import { api, ApiError, log, SERVICE } from './api';
 import type { Text } from './i18n';
+import type { Kind, Problem } from './recover';
+import { preferred } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
+const RECOVERABLE = 1; // Shaka: it tries again by itself
 const WIDEVINE = 'com.widevine.alpha';
 
-export interface Problem { text: Text; code?: string; needLogin: boolean }
+/** An audio track or subtitle to choose from. */
+export interface Track { id: string; language: string; description: boolean; channels: number; active: boolean }
+export interface Tracks { audio: Track[]; subtitles: Track[] }
 export interface Player {
-  /** Resolves to the picture size, or null when another start overtook this one. */
+  /** Resolves to the picture size, or null when another start or a stop overtook this one. */
   start(channel: Channel): Promise<string | null>;
   stop(): void;
+  tracks(): Tracks;
+  chooseAudio(id: string): void;
+  /** null turns subtitles off. */
+  chooseSubtitles(id: string | null): void;
 }
+export interface PlayerEvents { failed(p: Problem): void; tracksChanged(): void }
 
-const API_TEXTS: Record<string, Text> = {
-  notLoggedIn: 'errorNotLoggedIn', loginExpired: 'errorLoginExpired', network: 'errorNetwork', telekom: 'errorTelekom', vpn: 'errorVpn',
-  notSubscribed: 'errorNotSubscribed', unknownChannel: 'errorUnknownChannel', licence: 'errorLicence',
+const API_PROBLEMS: Record<string, [Text, Kind]> = {
+  notLoggedIn: ['errorNotLoggedIn', 'final'], loginExpired: ['errorLoginExpired', 'final'], network: ['errorNetwork', 'network'],
+  vpn: ['errorVpn', 'final'], notSubscribed: ['errorNotSubscribed', 'final'], unknownChannel: ['errorUnknownChannel', 'final'],
+  licence: ['errorLicence', 'passing'], service: ['errorService', 'passing'],
 };
 
-/** Turns any failure into a text the viewer can understand. */
+/** Turns any failure into a text the viewer can understand, and says whether trying again can help. */
 export function explain(e: unknown): Problem {
-  if (e instanceof ApiError) return { text: API_TEXTS[e.code] || 'errorTelekom', needLogin: e.needLogin };
-  const code = Number((e as { code?: unknown } | null)?.code);
-  if (!code) return { text: 'errorPlayback', needLogin: false };
-  const text: Text = code === 6007 ? 'errorLicence' : code >= 6000 && code < 7000 ? 'errorDrm' : code >= 1000 && code < 2000 ? 'errorNetwork' : 'errorPlayback';
-  return { text, code: String(code), needLogin: false };
+  if (e instanceof ApiError) {
+    const [text, kind] = API_PROBLEMS[e.code] || ['errorTelekom', 'passing'];
+    return { text, kind, needLogin: e.needLogin };
+  }
+  const number = Number((e as { code?: unknown } | null)?.code);
+  if (!number) return { text: 'errorPlayback', kind: 'passing' };
+  const code = String(number);
+  if (number === 6007) return { text: 'errorLicence', kind: 'passing', code };
+  if (number >= 6000 && number < 7000) return { text: 'errorDrm', kind: 'passing', code };
+  // The CDN also answers with an error for a moment when a stream restarts.
+  if (number >= 1000 && number < 2000) return { text: 'errorNetwork', kind: 'network', code };
+  return { text: 'errorPlayback', kind: 'passing', code };
 }
 
 /** Media goes through the service, which adds the headers and certificates that Telekom's servers need. */
@@ -34,27 +52,37 @@ export function proxied(uri: string): string {
   return `${SERVICE}/p/${u.protocol.slice(0, -1)}/${u.host}${u.pathname}${u.search}`;
 }
 
-function report(e: unknown): void {
+function report(e: unknown, what = 'PLAYER ERROR'): void {
   const { code, message, data } = (e || {}) as { code?: unknown; message?: string; data?: unknown };
   let more = '';
   try { more = JSON.stringify(data)?.slice(0, 500) || ''; } catch (x) { /* not printable */ }
-  log(`PLAYER ERROR ${code || ''} ${message} ${more}`);
+  log(`${what} ${code || ''} ${message} ${more}`);
 }
 
-export async function createPlayer(video: HTMLVideoElement, onError: (p: Problem) => void): Promise<Player> {
+type AudioTrack = shaka.extern.AudioTrack;
+const audioId = (a: AudioTrack) => [a.language, a.roles.join(), a.channelsCount, a.label].join('|');
+const described = (t: { roles: string[] }) => t.roles.some((r) => /descri/.test(r));
+
+export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents): Promise<Player> {
   shaka.polyfill.installAll();
   const player = new shaka.Player();
   await player.attach(video);
   player.configure({
     drm: { servers: { [WIDEVINE]: SERVICE + '/api/license' }, parseInbandPsshEnabled: true, retryParameters: { maxAttempts: 1 } },
-    preferredAudio: [{ language: 'hu' }],
     streaming: { bufferingGoal: 20, rebufferingGoal: 2 },
   });
   const { MANIFEST, SEGMENT } = shaka.net.NetworkingEngine.RequestType;
   player.getNetworkingEngine()!.registerRequestFilter((type: number, request: { uris: string[] }) => {
     if (type === MANIFEST || type === SEGMENT) request.uris = request.uris.map(proxied);
   });
-  player.addEventListener('error', (e: unknown) => { const { detail } = e as { detail: unknown }; report(detail); onError(explain(detail)); });
+  player.addEventListener('error', (e: unknown) => {
+    const { detail } = e as { detail: { severity?: number; code?: number } };
+    if (detail.code === INTERRUPTED) return;
+    if (detail.severity === RECOVERABLE) return report(detail, 'player goes on after');
+    report(detail);
+    events.failed(explain(detail));
+  });
+  ['trackschanged', 'audiotrackschanged', 'textchanged', 'variantchanged'].forEach((name) => player.addEventListener(name, events.tracksChanged));
 
   navigator.requestMediaKeySystemAccess(WIDEVINE, [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.64001f"' }] }])
     .then(() => log('Widevine present: ' + navigator.userAgent), (e: Error) => log('NO WIDEVINE: ' + e.message));
@@ -68,10 +96,14 @@ export async function createPlayer(video: HTMLVideoElement, onError: (p: Problem
         if (overtaken()) return null;
         const stream = await api.play(channel.id);
         if (overtaken()) return null;
+        const audio = preferred.audio.get();
+        player.configure({ preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })) });
         await player.load(stream.manifest, null, 'application/dash+xml');
         if (overtaken()) return null;
+        const subtitles = preferred.subtitles.get();
+        player.selectTextTrack((subtitles && player.getTextTracks().find((x) => x.language === subtitles)) || null);
         await video.play();
-        const track = player.getVariantTracks().find((x: { active: boolean }) => x.active);
+        const track = player.getVariantTracks().find((x) => x.active);
         const size = track && track.width ? `${track.width}×${track.height}` : '';
         log(`PLAYING ${channel.name} ${size} ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
         return overtaken() ? null : size;
@@ -85,6 +117,28 @@ export async function createPlayer(video: HTMLVideoElement, onError: (p: Problem
       starts++;
       player.unload().catch(() => undefined);
       api.stop().catch(() => undefined);
+    },
+    tracks() {
+      const audio = new Map<string, Track>();
+      player.getAudioTracks().forEach((a) => {
+        const id = audioId(a), known = audio.get(id);
+        if (!known || a.active) audio.set(id, { id, language: a.language, description: described(a), channels: a.channelsCount || 2, active: a.active });
+      });
+      return {
+        audio: Array.from(audio.values()),
+        subtitles: player.getTextTracks().map((x) => ({ id: String(x.id), language: x.language, description: false, channels: 0, active: x.active })),
+      };
+    },
+    chooseAudio(id) {
+      const track = player.getAudioTracks().find((a) => audioId(a) === id);
+      if (!track) return;
+      preferred.audio.set(track.language);
+      player.selectAudioTrack(track);
+    },
+    chooseSubtitles(id) {
+      const track = player.getTextTracks().find((x) => String(x.id) === id) || null;
+      preferred.subtitles.set(track ? track.language : '');
+      player.selectTextTrack(track);
     },
   };
 }

@@ -8,6 +8,8 @@ import { startFake } from './fakeTelekom';
 
 startFake().then((fake) => {
   fake.refuse = process.argv.indexOf('--no-stream') >= 0;
+  // "down" and "up" on the standard input take Telekom away and bring it back.
+  process.stdin.on('data', (d) => { fake.down = /down\s*$/.test(String(d)); });
   const stateFile = path.join(os.tmpdir(), `tvgo-fake-${process.pid}.json`);
   if (process.argv.indexOf('--login') < 0) fs.writeFileSync(stateFile, JSON.stringify({ refresh_token: fake.refresh }));
   const engine = createEngine({ stateFile, certs: path.join(__dirname, '../service/certs'), print: true, base: fake.url, amp: fake.url + '/' });

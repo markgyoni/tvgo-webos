@@ -2,7 +2,8 @@ import { For, Match, Switch, type JSX } from 'solid-js';
 import { t, type Text } from './i18n';
 import { useLayer } from './nav';
 import { language, setLanguage, setTheme, theme } from './settings';
-import { channels, closeMenu, current, menu, play, setMenu, status, type Menu as Tab } from './state';
+import { channels, closeMenu, menu, setMenu, status, type Menu as Tab } from './state';
+import { current, play } from './watch';
 
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
@@ -32,7 +33,7 @@ function Channels() {
   return <div class="panel" data-group data-scroll>
     <For each={channels()}>{(c, i) => {
       const on = () => c.id === current()?.id;
-      const choose = () => { setMenu(null); if (!on()) void play(c); };
+      const choose = () => { setMenu(null); if (!on()) play(c); };
       return <button class="row" classList={{ on: on() }} data-nav data-first={on() || (!current() && i() === 0) ? '' : undefined} onClick={choose}>
         <span class="number">{c.number}</span>
         <img src={c.logo} alt="" loading="lazy" />

@@ -4,7 +4,8 @@ import { api, leave } from './api';
 import { t } from './i18n';
 import { useLayer } from './nav';
 import { explain } from './player';
-import { enter, setProblem } from './state';
+import { enter } from './state';
+import { setProblem } from './watch';
 
 /** One path for all dark squares: sharp at any size. */
 function qrPath(text: string): { size: number; path: string } {
@@ -21,7 +22,7 @@ export function Login() {
   let root!: HTMLDivElement;
   useLayer(() => root, leave);
   const [page] = createResource(async () => {
-    try { return await api.loginPage(); } catch (e) { setProblem(explain(e)); return undefined; }
+    try { return await api.loginPage(); } catch (e) { setProblem({ ...explain(e), retrying: false }); return undefined; }
   });
   let checking = false;
   const timer = setInterval(async () => {

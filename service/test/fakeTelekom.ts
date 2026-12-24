@@ -18,14 +18,17 @@ export interface Fake {
   slowRoll: number;
   /** Refuses every channel, as if none were in the subscription. */
   refuse: boolean;
+  /** Hangs up on everyone, like a lost connection. */
+  down: boolean;
   stop(): void;
 }
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
+    if (fake.down) return req.socket.destroy();
     const u = new URL((req.url || '/').replace(/^\/+/, '/'), fake.url), q = u.searchParams, path = u.pathname;
     const json = (body: unknown, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     const amp = (response: unknown) => json({ result: 'success', response });

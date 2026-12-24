@@ -61,9 +61,11 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [ ] The same in the webOS 22 to 25 Simulators, which aren't downloaded. Their Chromium versions pass `pnpm test:browsers`.
 - *Done when:* the new app does everything the demo does, in both themes and languages, and the interface opens on every Simulator.
 
-**Stage 1: Solid player**
-- Info bar, audio and subtitle choice, last channel, sleep timer, clear error messages.
-- Automatic recovery after a network drop, standby or a changed encryption key.
+**Stage 1: Solid player** (built; being tested)
+- [x] Info bar, audio and subtitle choice, last channel, sleep timer, clear error messages. The sleep timer closes the app: an app can't turn the TV off without root.
+- [x] Automatic recovery after a network drop. Tried on the G1 by blocking its internet for 24 and 45 seconds.
+- [ ] Recovery after standby and a changed encryption key: written, not yet seen on the TV.
+- [ ] Two hours without stopping.
 - *Done when:* it recovers from a pulled network connection and plays for 2 hours without stopping.
 
 **Stage 2: 1080p**
