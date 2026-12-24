@@ -9,7 +9,7 @@ import type { Key } from './nav';
 import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
-import { channelsNote, hiddenNote, lastChannel, pairs } from './settings';
+import { bannerTime, channelsNote, hiddenNote, lastChannel, pairs } from './settings';
 import { onlyHd, shortName, twins } from './twins';
 import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
@@ -17,13 +17,13 @@ export type Menu = 'channels' | 'guide' | 'continue' | 'series' | 'search' | 'se
 export type Picker = 'audio' | 'subtitles' | 'sleep';
 
 /** A signal that goes back to empty after a while. */
-function fading<T>(ms: number) {
+function fading<T>(ms: () => number) {
   const [value, set] = createSignal<T | null>(null);
   let timer = 0;
   return [value, (v: T | null) => {
     clearTimeout(timer);
     set(() => v);
-    if (v !== null) timer = window.setTimeout(() => set(null), ms);
+    if (v !== null) timer = window.setTimeout(() => set(null), ms());
   }] as const;
 }
 
@@ -86,13 +86,13 @@ function knownChannels(): Channel[] {
 /** The category chosen in the channel list; empty for all. */
 export const [category, setCategory] = createSignal('');
 /** A short message, shown for a moment. */
-export const [message, setMessage] = fading<Text>(5000);
+export const [message, setMessage] = fading<Text>(() => 5000);
 export const [loggingIn, setLoggingIn] = createSignal(false);
 export const [menu, setMenu] = createSignal<Menu | null>(null);
 /** The channel's name and number, shown for a moment. */
-export const [banner, setBanner] = fading<true>(5000);
+export const [banner, setBanner] = fading<true>(() => Number(bannerTime()) * 1000);
 /** The same with buttons; stays while they are used. */
-export const [controls, setControls] = fading<true>(10000);
+export const [controls, setControls] = fading<true>(() => 10000);
 export const [picker, setPicker] = createSignal<Picker | null>(null);
 const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;

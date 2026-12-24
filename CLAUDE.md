@@ -24,7 +24,7 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 
 ## Architecture
 
-- `app/src/`: the interface, SolidJS. `state.ts` holds what is on screen, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves focus with the remote (`data-nav` items, `data-group` containers, `useLayer` per screen), `onair.ts` what is on now, `Guide.tsx` the guide's grid with its own arrow keys (data in `blocks.ts`), `Rows.tsx` long lists of which only the visible part exists, `lock.ts` the parental lock's rules, `Dialogs.tsx` the PIN pad and other questions, `i18n.ts` all texts, `settings.ts` theme and language.
+- `app/src/`: the interface, SolidJS. `state.ts` holds what is on screen, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves focus with the remote (`data-nav` items, `data-group` containers, `useLayer` per screen), `onair.ts` what is on now, `Guide.tsx` the guide's grid with its own arrow keys (data in `blocks.ts`), `Rows.tsx` long lists of which only the visible part exists, `lock.ts` the parental lock's rules, `Dialogs.tsx` the PIN pad and other questions, `i18n.ts` all texts, `settings.ts` what is remembered on the TV, `colours.ts` everything that follows from the chosen colour (set on the page by `main.tsx`), `Logo.tsx` the drawing of `assets/icon.svg` in that colour.
 - `service/src/`: webOS JS service. `main.ts` runs while the app stays subscribed to its `start` method; `engine.ts` puts the parts together and serves the app on `127.0.0.1:47810`. Everything Telekom-specific is in `telekom.ts`, `login.ts`, `channels.ts`, `guide.ts`, `positions.ts`, `search.ts` (also a series' episodes), `account.ts` (devices, PIN) and `playback.ts`; `proxy.ts` passes media through.
 - `shared/api.ts`: what the two say to each other. The service names errors with a code; the app turns it into a text.
 - `service/test/fakeTelekom.ts`: the stand-in for Telekom, used by the service's tests, the browser tests and `pnpm dev:service`.
@@ -42,6 +42,7 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 - Hidden channels (`hideChannel` in `state.ts`) and followed series (`followed.ts`) are only on the TV. `away(id)` tells whether a channel is hidden, by itself or with its HD twin.
 - Advertising, only in recordings: `repeats.ts` in the service tells scene cuts from the frames' sizes (not encrypted, in the first 2 KB of every piece) and finds what is shown more than once. `breaks.ts` gets the cuts of the recording's hours and of up to five on each side, keeps them in `cuts/` for a week, and opens no session. `ads.ts` in the app asks and skips.
 - Parental lock: Telekom only checks the PIN; the app keeps to the age limit. Everything that plays goes through `attempt` in `watch.ts`, which asks `lock.ts`.
+- The build puts a hash in the icons' file names. The TV's home screen may still show an old icon until it restarts (turn the TV off and on).
 - The search field is read-only until OK, because focus alone opens the TV's keyboard.
 - 1080p: the service rewrites the manifest's device class (`askFullHd` in `playback.ts`). Such a stream ends after six hours, so `watch.ts` opens it again before that; if it is refused, `player.ts` plays the usual 720p one.
 

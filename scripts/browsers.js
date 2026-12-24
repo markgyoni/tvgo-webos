@@ -225,12 +225,13 @@ async function watch(b) {
     await p.key('right'); await p.until('it in focus', `${focus('.row')} && ${body('1 perc van hátra')} && $text('.about h1') === 'Félbehagyott műsor'`);
     await p.key('left'); await p.key('down'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
+    await p.key('right'); await p.until('the parts of the settings', `${focus('.categories')} && ${body('Naplemente')}`);
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');
-    await p.key('left'); await p.key('right'); await p.key('right');
+    await p.key('left'); await p.until('the parts again', focus('.categories')); await p.key('right'); await p.key('right'); await p.key('right');
     await p.key('ok'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
-    await p.key('down'); await p.key('ok');
-    await p.until('English', body('Appearance'));
+    for (let i = 0; i < 4; i++) await p.key('down');
+    await p.key('ok'); await p.until('English', body('Appearance'));
     await p.shot('settings-light-en');
     const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
     if (cut) throw new Error('text does not fit: ' + cut);
@@ -266,10 +267,24 @@ async function extras(b) {
     await p.key('back'); await p.until('it in the list', `${focus('.row')} && document.activeElement.textContent.includes('Reminder')`);
     // Settings: subtitles, the lock, devices.
     await p.key('left'); await p.key('down'); await p.key('ok');
-    await p.until('the settings', body('Parental lock') + ' && ' + body('Telefon'));
-    await p.key('right'); await down(4); await p.key('right'); await p.key('right'); await p.key('ok');
+    await p.until('the settings', body('Parental lock'));
+    const part = (name, holds) => p.run(`[...document.querySelectorAll('.categories button')].find((x) => x.textContent === '${name}').click()`).then(() => p.until(name, body(holds)));
+    await p.key('right'); await p.key('down'); await p.until('the second part', body('Subtitle size')); await p.key('right'); await p.key('right'); await p.key('right'); await p.key('ok');
     await p.until('large subtitles', `document.documentElement.dataset.subtitles === 'large'`);
-    await p.key('down'); await p.key('left'); await p.key('left'); await p.key('right');
+    await p.shot('settings-playback');
+    // The app's colour: a preset, and the viewer's own.
+    const accent = `document.documentElement.style.getPropertyValue('--accent')`, pressed = (name) => p.run(`{ const b = [...document.querySelectorAll('.settings button')].find((x) => x.textContent === '${name}'); b.focus(); b.click(); }`);
+    await part('Appearance', 'Sunset'); await pressed('Telekom'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);
+    await p.shot('settings-telekom');
+    await pressed('Black'); await p.until('black', `document.documentElement.dataset.theme === 'black'`);
+    await pressed('Custom'); await p.until('the sliders', `document.querySelectorAll('.slider').length === 3`);
+    await p.run(`document.querySelector('.slider').focus()`);
+    const before = await p.run(accent);
+    for (let i = 0; i < 24; i++) await p.key('right');
+    await p.until('another colour', `${focus('.slider')} && ${accent} !== '${before}' && localStorage.getItem('custom').split(',')[0] === '135'`);
+    await p.shot('settings-custom');
+    await pressed('Sunset'); await pressed('Dark'); await p.until('the sliders to go', `!document.querySelector('.slider') && ${accent} === '#ff7a4d'`);
+    await part('Parental lock', '12+');
     await p.run(`[...document.querySelectorAll('.choices button')].find((x) => x.textContent === '12+').focus()`);
     await p.key('ok'); await p.until('the PIN pad', focus('.pad'));
     for (const d of '9999') await p.key(d);
@@ -277,6 +292,8 @@ async function extras(b) {
     for (const d of '1234') await p.key(d);
     await p.until('the lock', `localStorage.getItem('lockAge') === '12' && !document.querySelector('.pin') && ${body('Programmes without a rating')}`);
     await p.shot('settings-lock');
+    await part('Account', 'Telefon'); await p.shot('settings-account');
+    await part('About', 'Unofficial'); await p.shot('settings-about');
     await p.run(`[...document.querySelectorAll('.settings button')].pop().focus()`);
     await p.key('ok'); await p.until('the check page', `${focus('.check')} && ${body('Widevine')} && !${body('…')} && ${body('Chrome/')}`);
     await p.shot('check'); await p.key('back'); await p.until('the settings again', `!document.querySelector('.check')`);
@@ -285,7 +302,7 @@ async function extras(b) {
     // Both of a pair of channels, and then only the HD one again.
     const choose = (name) => p.run(`[...document.querySelectorAll('.settings .choices button')].find((x) => x.textContent === '${name}').click()`);
     const tab = (name) => p.run(`[...document.querySelectorAll('.rail button')].find((x) => x.textContent === '${name}').click()`);
-    await choose('Both'); await tab('Channels'); await p.until('60 channels', listed(60));
+    await part('Channels', 'HD only'); await choose('Both'); await tab('Channels'); await p.until('60 channels', listed(60));
     await tab('Settings'); await p.until('the settings once more', body('Appearance')); await choose('HD only');
     await tab('Channels'); await p.until('59 channels again', listed(59));
     await tab('Settings'); await p.until('the settings at last', body('Appearance'));
@@ -370,7 +387,7 @@ async function own(b) {
     await p.shot('skip-timebar');
     await p.key('back'); await p.run(`localStorage.setItem('ads', 'auto')`);
     await p.key('up'); await p.until('the menu', `!!document.querySelector('.rail')`);
-    await press('.rail button', 'Settings'); await p.until('the settings', body('Ads in catch-up')); await press('.settings button', 'Skip by itself');
+    await press('.rail button', 'Settings'); await press('.categories button', 'Playback'); await p.until('the settings', body('Ads in catch-up')); await press('.settings button', 'Skip by itself');
     await replay();
     await p.until('it to skip by itself', `${at} >= 29 && ${body('Ads skipped')}`);
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
@@ -420,8 +437,10 @@ async function pointer(b) {
     await p.click('.card button', 'Close'); await p.until('it to close', `!document.querySelector('.card')`);
     await p.click('.rail button', 'Settings'); await p.until('the settings', body('Appearance'));
     await p.click('.choices button', 'Light'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
-    await p.wheel(600, 600, 5000); await p.until('the end of the settings', `document.querySelector('.settings').scrollTop > 100`);
-    await p.click('.settings button', 'Check page'); await p.until('the check page', `!!document.querySelector('.check')`);
+    await p.click('.choices button', 'Custom'); await p.until('the sliders', `!!document.querySelector('.slider')`);
+    await p.click('.slider .track'); await p.until('the middle of the hues', `Math.abs(Number(localStorage.getItem('custom').split(',')[0]) - 180) < 8`);
+    await p.wheel(800, 600, 5000); await p.until('the end of the settings', `document.querySelector('.settings').scrollTop > 60`);
+    await p.click('.categories button', 'About'); await p.until('the last part', body('Unofficial')); await p.click('.settings button', 'Check page'); await p.until('the check page', `!!document.querySelector('.check')`);
     await p.click('.check button', 'Close'); await p.until('it to close', `!document.querySelector('.check')`);
     await p.click('video'); await p.until('the picture', `!document.querySelector('.menu')`);
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
@@ -448,7 +467,7 @@ async function recover(b, tell, gathered, last) {
     if (last) {
       await p.key('up'); await p.until('the list', focus('.row'));
       await p.key('left'); await p.key('left'); for (let i = 0; i < 5; i++) await p.key('down');
-      await p.key('ok'); await p.until('the settings', body('Telefon'));
+      await p.key('ok'); await p.until('the settings', body('Parental lock')); await p.run(`[...document.querySelectorAll('.categories button')].find((x) => x.textContent === 'Account').click()`); await p.until('the devices', body('Telefon'));
       await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent.includes('Telefon')).focus()`);
       await p.key('ok'); await p.until('the question', `${focus('.dialog')} && document.activeElement.textContent === 'Cancel'`);
       await p.key('left'); await p.key('ok'); await p.until('the device to go', `!document.querySelector('.dialog') && !${body('Telefon')}`);

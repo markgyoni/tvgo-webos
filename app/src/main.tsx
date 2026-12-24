@@ -8,13 +8,18 @@ import { CheckPage } from './CheckPage';
 import { Controls } from './Controls';
 import { Dialogs } from './Dialogs';
 import { Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
-import { language, subtitleSize, theme } from './settings';
+import { hexOf, PRESETS, variables } from './colours';
+import { accent, custom, language, subtitleSize, theme } from './settings';
 import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage } from './state';
 import './style.css';
 
 function App() {
   let video!: HTMLVideoElement;
   createEffect(() => { document.documentElement.dataset.theme = theme(); });
+  createEffect(() => {
+    const kind = accent(), values = variables(kind === 'custom' ? hexOf(custom()) : PRESETS[kind], theme());
+    Object.keys(values).forEach((name) => document.documentElement.style.setProperty(name, values[name]!));
+  });
   createEffect(() => { document.documentElement.dataset.subtitles = subtitleSize(); });
   createEffect(() => { document.documentElement.lang = language(); });
   onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); void begin(video); });

@@ -5,7 +5,7 @@ import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
 import { createKeys, psshIn } from './keys';
 import { firstPieces, simple } from './manifest';
-import { keysNote, preferred, quality } from './settings';
+import { keysNote, preferred } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
 const RECOVERABLE = 1; // Shaka: it tries again by itself
@@ -93,6 +93,8 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
   await player.attach(video);
   player.configure({
     streaming: { bufferingGoal: 20, rebufferingGoal: 1 },
+    // Telekom has nothing above 1080p so far. Pictures larger than that come in HEVC, which Shaka would otherwise leave out where there is H.264 too.
+    preferredVideo: [{ codec: 'hvc1' }, { codec: 'hev1' }],
   });
   const { MANIFEST, SEGMENT } = shaka.net.NetworkingEngine.RequestType;
   player.getNetworkingEngine()!.registerRequestFilter((type: number, request: { uris: string[] }) => {
@@ -223,7 +225,7 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
         });
         const guess = replay ? null : await ahead(channel.id);
         if (overtaken()) return null;
-        const likely = guess && (quality() === 'fullHd' && !refused.has(channel.id) && guess.fullHd ? guess.fullHd.manifest : guess.manifest);
+        const likely = guess && (!refused.has(channel.id) && guess.fullHd ? guess.fullHd.manifest : guess.manifest);
         if (likely) {
           expect(likely);
           const preload = player.preload(likely, null, 'application/dash+xml');
@@ -241,7 +243,7 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
           early = null;
           try { return await e.preload || manifest; } catch (x) { return manifest; }
         };
-        let full = quality() === 'fullHd' && !refused.has(channel.id) ? stream.fullHd : undefined;
+        let full = !refused.has(channel.id) ? stream.fullHd : undefined;
         if (full) {
           try {
             expect(full.manifest);
@@ -292,7 +294,7 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
     prepare(channel) {
       void ahead(channel.id).then(async (s) => {
         if (!s) return;
-        const manifest = proxied(quality() === 'fullHd' && !refused.has(channel.id) && s.fullHd ? s.fullHd.manifest : s.manifest);
+        const manifest = proxied(!refused.has(channel.id) && s.fullHd ? s.fullHd.manifest : s.manifest);
         const r = await fetch(manifest);
         if (r.ok) firstPieces(await r.text(), manifest).forEach((piece) => { void psshOf(piece).then((pssh) => { if (pssh) { remember(bare(manifest), pssh); keys.prepare(pssh); } }); });
       }).catch(() => undefined); // it only saves time

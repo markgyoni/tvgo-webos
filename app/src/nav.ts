@@ -4,6 +4,7 @@
 //   data-group   on a container: up and down stay inside it, and coming back returns to the item last used there
 //   data-top     on a group: coming in for the first time goes to its first item, not to the nearest
 //   data-home    in a group: coming back goes here instead
+//   data-tall    on a group: left and right reach it from any height, also from below its last item
 //   data-scroll  on a container: scrolls to keep the focused item in view
 import { onCleanup, onMount } from 'solid-js';
 
@@ -75,7 +76,11 @@ function move(layer: Layer, direction: Direction): void {
   if (!from) return focusFirst(layer);
   const own = from.closest('[data-group]'), vertical = direction === 'up' || direction === 'down';
   const items = itemsOf(layer).filter((e) => e !== from && (!vertical || e.closest('[data-group]') === own));
-  const next = items[nearest(from.getBoundingClientRect(), items.map((e) => e.getBoundingClientRect()), direction)];
+  const boxOf = (e: HTMLElement): Box => {
+    const box = e.getBoundingClientRect(), tall = !vertical && e.closest('[data-tall]')?.getBoundingClientRect();
+    return tall ? { left: box.left, right: box.right, top: tall.top, bottom: tall.bottom } : box;
+  };
+  const next = items[nearest(from.getBoundingClientRect(), items.map(boxOf), direction)];
   if (!next) return;
   const group = next.closest('[data-group]');
   if (!group || group === own) return focusItem(next);

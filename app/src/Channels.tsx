@@ -104,7 +104,7 @@ export function Channels() {
     if (c.id !== current()?.id) play(c);
   };
   return <>
-    <div class="categories" data-group data-scroll>
+    <div class="categories" data-group data-tall data-scroll>
       <For each={categories()}>{(x) =>
         <button data-nav data-home={chosen() === x.id ? '' : undefined} classList={{ on: chosen() === x.id }} onClick={() => setCategory(x.id)}>{x.name()}</button>}
       </For>

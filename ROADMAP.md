@@ -70,8 +70,9 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - *Done when:* it recovers from a pulled network connection and plays for 2 hours without stopping.
 
 **Stage 2: 1080p** (done on the G1, 2026-12-24)
-- [x] Ask for Telekom's Full HD stream, falling back to 720p if refused. Quality choice in Settings.
+- [x] Ask for Telekom's Full HD stream, falling back to 720p if refused. The best quality is always used; there is no setting for it.
 - All nine channels tried play in 1080p without dropped frames. They start in 2.5 to 3.5 s, about a second slower than in 720p.
+- All 172 channels' manifests were read on 2026-12-24: none goes above 1080p (H.264). Should a larger picture come, it is most likely HEVC, and the player then prefers that; not tried, for want of such a channel.
 - *Done when:* 1080p plays, or we know why it can't and 720p is unaffected.
 
 **Stage 3: Channels** (done on the G1, 2026-12-24)
@@ -107,6 +108,8 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
   - The first way, looking for still pictures, was too inconsistent and is gone. Now what is shown more than once counts as advertising: scene cuts are read from the frames' sizes and compared with the hours around on the same channel (`service/src/repeats.ts`).
   - Tried on 15 recordings: 5 or 6 breaks of 3 to 11 minutes in films, none on M1 and Duna World, and none on Cartoon Network, which cuts too often to tell. More hours to compare with find more: the first breaks come after about 20 s on the G1, and get better for a minute.
   - [ ] Whether the breaks begin and end in the right place, by the owner: the picture is blank in screenshots.
+- [x] Settings in six parts, three backgrounds (dark, black, light), three colours and one of your own, a clock in the menu, and how long the channel's name shows. The app's logo and name are in the menu.
+- [ ] A more special logo: the owner chooses from five ideas. `assets/icon.svg` is the only place to change, then `pnpm icons`.
 
 **Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
 - [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.

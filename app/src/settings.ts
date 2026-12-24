@@ -1,7 +1,6 @@
 import { createSignal } from 'solid-js';
+import { type Accent, type Hsl, hslOf, PRESETS, RANGE, type Theme } from './colours';
 
-export type Theme = 'dark' | 'light';
-export type Quality = 'fullHd' | 'hd';
 export type Language = 'hu' | 'en';
 
 /** A choice that is remembered on the TV. */
@@ -18,8 +17,11 @@ function remembered<T extends string>(key: string, options: readonly T[], first:
 /** The first start follows the TV's own language. */
 export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? 'hu' : 'en');
 
-export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'light'], 'dark');
-export const [quality, setQuality] = remembered<Quality>('quality', ['fullHd', 'hd'], 'fullHd');
+export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'black', 'light'], 'dark');
+export const [accent, setAccent] = remembered<Accent>('accent', ['sunset', 'telekom', 'ocean', 'custom'], 'sunset');
+export const [menuClock, setMenuClock] = remembered<'on' | 'off'>('menuClock', ['on', 'off'], 'on');
+/** For how many seconds the channel's name shows after a change. */
+export const [bannerTime, setBannerTime] = remembered<'3' | '5' | '10'>('bannerTime', ['3', '5', '10'], '5');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
 /** Whether channels that are there in HD too are shown twice. */
 export const [pairs, setPairs] = remembered<'hd' | 'both'>('pairs', ['hd', 'both'], 'hd');
@@ -38,6 +40,15 @@ const note = (key: string) => ({
   get: (): string | null => { try { return localStorage.getItem(key); } catch (e) { return null; } },
   set: (value: string): void => { try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ } },
 });
+const customNote = note('custom');
+/** The viewer's own colour, as it was saved; begins as the first preset. */
+export function savedColour(saved: string | null): Hsl {
+  const [h, s, l] = (saved || '').split(',').map(Number), within = (v: number | undefined, [from, to]: readonly [number, number]) => v !== undefined && v >= from && v <= to;
+  return within(h, [0, 359]) && within(s, RANGE.s) && within(l, RANGE.l) ? { h: h!, s: s!, l: l! } : hslOf(PRESETS.sunset);
+}
+const [custom, changeCustom] = createSignal<Hsl>(savedColour(customNote.get()));
+export { custom };
+export function setCustom(c: Hsl): void { changeCustom(c); customNote.set([c.h, c.s, c.l].join()); }
 // The demo's key, so the last channel carries over.
 export const lastChannel = note('last');
 /** The channel list as it was last, and what the last channel's licence needed, for a fast start. */

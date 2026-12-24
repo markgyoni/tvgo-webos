@@ -1,11 +1,12 @@
 // Builds the app and the service into dist/, for webOS 6 (Chromium 79, Node 8.12) and newer.
 //   node scripts/build.js [--service-only]
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { build as esbuild } from 'esbuild';
 
 process.chdir(new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'));
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
-const stamp = (from, to) => writeFileSync(to, JSON.stringify({ ...JSON.parse(readFileSync(from, 'utf8')), version }, null, 2) + '\n');
+const stamp = (from, to, more) => writeFileSync(to, JSON.stringify({ ...JSON.parse(readFileSync(from, 'utf8')), version, ...more }, null, 2) + '\n');
 
 for (const d of ['service', 'test']) { rmSync('dist/' + d, { recursive: true, force: true }); mkdirSync('dist/' + d, { recursive: true }); }
 const node = { bundle: true, platform: 'node', target: 'node8.12', external: ['webos-service'], define: { VERSION: JSON.stringify(version) }, charset: 'utf8', logLevel: 'warning' };
@@ -18,5 +19,11 @@ stamp('service/package.json', 'dist/service/package.json');
 if (!process.argv.includes('--service-only')) {
   const { build } = await import('vite');
   await build({ logLevel: 'warn' });
-  stamp('app/public/appinfo.json', 'dist/app/appinfo.json');
+  // The TV's home screen went on showing an old icon after updates: a changed picture gets another address.
+  const { icon, largeIcon, splashBackground } = JSON.parse(readFileSync('app/public/appinfo.json', 'utf8')), pictures = { icon, largeIcon, splashBackground };
+  for (const [key, name] of Object.entries(pictures)) {
+    pictures[key] = name.replace('.', `-${createHash('md5').update(readFileSync('dist/app/' + name)).digest('hex').slice(0, 8)}.`);
+    renameSync('dist/app/' + name, 'dist/app/' + pictures[key]);
+  }
+  stamp('app/public/appinfo.json', 'dist/app/appinfo.json', pictures);
 }
