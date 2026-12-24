@@ -21,7 +21,7 @@ export const plain = (s: string): string => s.toLowerCase().normalize('NFD').rep
 // Kept while the app is open, so that coming back shows the same.
 const [text, setText] = createSignal('');
 const [hits, setHits] = createSignal<Hit[]>([]);
-const [note, setNote] = createSignal<Text | null>('searchHint');
+const [note, setNote] = createSignal<Text | null>(null);
 let asked = 0, last = '';
 
 async function search(then?: () => void): Promise<void> {
@@ -29,7 +29,7 @@ async function search(then?: () => void): Promise<void> {
   if (wanted === last && note() !== 'errorTelekom') return then?.();
   last = wanted;
   const mine = ++asked;
-  if (wanted.length < SHORTEST) { setHits([]); return void setNote('searchHint'); }
+  if (wanted.length < SHORTEST) { setHits([]); return void setNote(null); }
   const named = channels().filter((c) => plain(c.name).indexOf(plain(wanted)) >= 0).map((channel): Hit => ({ channel, programme: null }));
   setHits(named);
   setNote('searching');

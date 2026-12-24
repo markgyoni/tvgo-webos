@@ -97,6 +97,7 @@ async function attach(b, page, begin, end) {
       await mouse('mousePressed', on);
       await mouse('mouseReleased', on);
     },
+    hover: (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }),
     wheel: (x, y, deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
     type: (text) => send('Input.insertText', { text }),
     async until(what, expression, ms = 10000) {
@@ -252,7 +253,7 @@ async function extras(b) {
     await p.key('ok'); await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
     await p.key('up'); await p.until('the list', focus('.row'));
     await p.key('left'); await p.key('left'); await down(3); await p.key('ok');
-    await p.until('the search', body('Press OK and type'));
+    await p.until('the search', `!!document.querySelector('.field')`);
     await p.key('right'); await p.until('the field', `${focus('.field')} && document.activeElement.readOnly`);
     await p.key('ok'); await p.until('the field to take letters', `${focus('.field')} && !document.activeElement.readOnly`);
     await p.type('különkiadás'); await p.key('ok');
@@ -346,6 +347,12 @@ async function pointer(b) {
     await p.click('.rail button', 'Search'); await p.until('the field', `!!document.querySelector('.field')`);
     await p.click('.field'); await p.until('the field to take letters', `${focus('.field')} && !document.activeElement.readOnly`);
     await p.type('különkiadás'); await p.until('the results', `document.querySelectorAll('.found .row').length === 3`);
+    // The pointer passing over the results leaves the TV's keyboard open; a click beside them closes it.
+    const typing = `${focus('.field')} && !document.activeElement.readOnly`, over = (y) => p.hover(700, y);
+    for (const y of [250, 300, 420, 360]) await over(y);
+    if (!await p.run(`document.elementFromPoint(700, 360).closest('.found .row') && ${typing}`)) throw new Error('the pointer took the focus from the field');
+    await p.click('.found .list'); await p.until('the field to be left', `!(${typing})`);
+    await over(300); await p.until('the pointer to choose again', focus('.found .row'));
     await p.click('.found .row', 'Tomorrow'); await p.until('the card', `!!document.querySelector('.card')`);
     await p.click('.card button', 'Close'); await p.until('it to close', `!document.querySelector('.card')`);
     await p.click('.rail button', 'Settings'); await p.until('the settings', body('Appearance'));

@@ -143,6 +143,7 @@ button:focus .bar span { background: var(--on-accent); }
 .device { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 92px; margin-bottom: 12px; padding: 0 28px; border-radius: 16px; background: var(--raised); }
 p.device { background: none; }
 .device span { font-size: 26px; opacity: .75; }
+.settings .hint { font-size: 28px; }
 .small { margin-top: 64px; font-size: 26px; color: var(--quiet); }
 
 .login { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--page); }

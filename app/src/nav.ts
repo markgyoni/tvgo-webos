@@ -117,6 +117,9 @@ export function startNav(first: () => boolean, other: (key: Key, layered: boolea
     if (e.clientX === x && e.clientY === y) return;
     x = e.clientX; y = e.clientY;
     if (first()) return;
+    // Passing over something must not take the TV's keyboard away from someone who is typing; a click does.
+    const at = document.activeElement;
+    if (at instanceof HTMLInputElement && !at.readOnly) return;
     const layer = top(), item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-nav]') : null;
     if (layer && item && layer.root.contains(item) && item !== document.activeElement) focusItem(item, false);
   });

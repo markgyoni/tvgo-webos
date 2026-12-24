@@ -22,8 +22,7 @@ export function Settings() {
     <Choice title="quality" value={quality()} options={[['fullHd', () => '1080p'], ['hd', () => '720p']]} choose={(q) => { setQuality(q); restart(); }} />
     <Choice title="pairs" value={pairs()} options={[['hd', () => t('onlyHd')], ['both', () => t('both')]]} choose={setPairs} />
     <Choice title="subtitleSize" value={subtitleSize()} options={[['small', () => t('small')], ['normal', () => t('normal')], ['large', () => t('large')]]} choose={setSubtitleSize} />
-    {/* Without a PIN on the account there is nothing to lock with. */}
-    <Show when={hasPin() === 'yes'}>
+    <Show when={hasPin() === 'yes'} fallback={<section><h2>{t('lock')}</h2><p class="hint">{t(hasPin() === 'no' ? 'lockNeedsPin' : 'lockUnknown')}</p></section>}>
       {/* Every change needs the PIN, or the lock would keep nobody out. */}
       <Choice title="lock" value={lockAge()} options={[['off', () => t('off')], ['6', () => '6+'], ['12', () => '12+'], ['16', () => '16+'], ['18', () => '18+']]} choose={(a) => { if (a !== lockAge()) askPin(() => setLockAge(a)); }} />
       <Show when={lockAge() !== 'off'}>
