@@ -2,14 +2,15 @@
 import { createEffect, createMemo, createSignal, For, on as when, onCleanup, Show } from 'solid-js';
 import type { Channel, Programme } from '../../shared/api';
 import { t } from './i18n';
-import { focusItem, type Key } from './nav';
+import { focusItem, type Key, refocus } from './nav';
 import { usePlot } from './plot';
 import { RowList, type Rows } from './Rows';
 import { airing, episode, following, hour, progress } from './onair';
-import { category, channels, moveChannel, setCategory, setFavourite, setMenu } from './state';
+import { follows, toggleSeries } from './followed';
+import { category, channels, hiddenChannels, hideChannel, moveChannel, setCategory, setFavourite, setMenu } from './state';
 import { current, play, prepare } from './watch';
 
-const FAVOURITES = '*favourites', RADIO = '*radio', ALL = '*all';
+const FAVOURITES = '*favourites', RADIO = '*radio', ALL = '*all', HIDDEN = '*hidden';
 export const STAR = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z';
 
 export function Bar(p: { of: Programme }) {
@@ -66,16 +67,18 @@ export function Channels() {
     const genres: string[] = [];
     channels().forEach((c) => { if (!c.radio) c.genres.forEach((g) => { if (genres.indexOf(g) < 0) genres.push(g); }); });
     return [{ id: ALL, name: () => t('all') }, { id: FAVOURITES, name: () => t('favourites') }, ...genres.map((g) => ({ id: g, name: () => g })),
-      ...(channels().some((c) => c.radio) ? [{ id: RADIO, name: () => t('radio') }] : [])];
+      ...(channels().some((c) => c.radio) ? [{ id: RADIO, name: () => t('radio') }] : []),
+      ...(hiddenChannels().length ? [{ id: HIDDEN, name: () => t('hidden') }] : [])];
   });
-  const chosen = () => (categories().some((x) => x.id === category()) ? category() : ALL);
+  const chosen = createMemo(() => (categories().some((x) => x.id === category()) ? category() : ALL));
   const shown = createMemo(() => {
     const of = chosen();
+    if (of === HIDDEN) return hiddenChannels();
     return draft() || channels().filter((c) => of === ALL || (of === FAVOURITES ? c.favourite : of === RADIO ? c.radio : !c.radio && c.genres.indexOf(of) >= 0));
   });
   const [pointed, setPointed] = createSignal<string | null>(null);
   const first = createMemo(() => (shown().some((c) => c.id === current()?.id) ? current()!.id : shown()[0]?.id));
-  const channel = () => channels().find((c) => c.id === (pointed() || first()));
+  const channel = () => shown().find((c) => c.id === (pointed() || first()));
   createEffect(when(chosen, () => { rows!.show(0); setPointed(null); }, { defer: true }));
   // Staying on a channel means that it may be next.
   createEffect(when(pointed, (id) => {
@@ -86,6 +89,15 @@ export function Channels() {
   }));
   onCleanup(() => { setMoving(null); setDraft(null); });
 
+  // The focus goes to the row beside, so that several can be hidden one after the other.
+  const hide = (c: Channel, on: boolean) => {
+    const list = shown(), at = list.findIndex((x) => x.id === c.id), next = list[at + 1] || list[at - 1];
+    hideChannel(c.id, on);
+    const to = next ? shown().findIndex((x) => x.id === next.id) : -1;
+    if (to >= 0) rows!.show(to);
+    const row = to >= 0 && document.querySelector<HTMLElement>(`.row[data-id="${next!.id}"]`);
+    if (row) focusItem(row); else queueMicrotask(refocus);
+  };
   const press = (c: Channel) => {
     if (moving()) return drop();
     setMenu(null);
@@ -111,11 +123,11 @@ export function Channels() {
         </button>;
       }}</RowList>
     </Show>
-    <Show when={channel()}>{(c) => <About channel={c()} move={() => begin(c())} />}</Show>
+    <Show when={channel()}>{(c) => <About channel={c()} hidden={chosen() === HIDDEN} hide={(on) => hide(c(), on)} move={() => begin(c())} />}</Show>
   </>;
 }
 
-function About(p: { channel: Channel; move: () => void }) {
+function About(p: { channel: Channel; hidden: boolean; hide: (on: boolean) => void; move: () => void }) {
   const now = createMemo(() => airing(p.channel.id)), next = createMemo(() => following(p.channel.id));
   const plot = usePlot(() => p.channel.id, () => now()?.start);
   return <div class="about" data-group>
@@ -128,10 +140,12 @@ function About(p: { channel: Channel; move: () => void }) {
         <p class="plot">{plot()}</p>
       </>}</Show>
       <Show when={next()}>{(x) => <p class="next">{hour(x().start)} {x().title}</p>}</Show>
-      <div class="actions">
+      <div class="actions"><Show when={!p.hidden} fallback={<button data-nav onClick={() => p.hide(false)}>{t('unhide')}</button>}>
         <button data-nav aria-pressed={p.channel.favourite} onClick={() => setFavourite(p.channel, !p.channel.favourite)}>{t(p.channel.favourite ? 'favouriteRemove' : 'favouriteAdd')}</button>
+        <Show when={now()?.series}><button data-nav aria-pressed={follows(now()!.series)} onClick={() => toggleSeries(now()!)}>{t(follows(now()!.series) ? 'unfollow' : 'follow')}</button></Show>
         <button data-nav onClick={p.move}>{t('move')}</button>
-      </div>
+        <button data-nav onClick={() => p.hide(true)}>{t('hide')}</button>
+      </Show></div>
     </>}>
       <h1>{p.channel.name}</h1>
       <p class="hint">{t('moveHint')}</p>

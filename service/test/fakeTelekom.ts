@@ -10,7 +10,7 @@ const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
 export interface Fake {
   url: string;
   /** What happened, for the tests to look at. */
-  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string; guide: string[]; rolls: { isLive: boolean; startTime?: string }[] };
+  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; pieces: number; range?: string; guide: string[]; rolls: { isLive: boolean; startTime?: string }[] };
   /** The refresh token that works next. */
   refresh: string;
   /** Answers to give once, by path. */
@@ -57,7 +57,7 @@ function schedule(from: number): Record<string, unknown[]> {
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, guide: [], rolls: [] }, bookmarks: [], devices: [{ id: 'device-1', name: 'Tévé', device_type: 'web' }, { id: 'phone', name: 'Telefon', device_type: 'android' }, { id: 'box', name: 'Doboz', device_type: 'AndroidStb' }], pin: '', favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, pieces: 0, guide: [], rolls: [] }, bookmarks: [], devices: [{ id: 'device-1', name: 'Tévé', device_type: 'web' }, { id: 'phone', name: 'Telefon', device_type: 'android' }, { id: 'box', name: 'Doboz', device_type: 'AndroidStb' }], pin: '', favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
     if (fake.down) return req.socket.destroy();
@@ -180,6 +180,21 @@ export function startFake(port = 0): Promise<Fake> {
           }
           // Channel 4 has no Full HD.
           if (q.get('c') === 'm4' && /AndroidSTB/.test(q.get('device') || '')) { res.writeHead(403); return res.end(); }
+          // Channel 6 has an hour of pieces, with advertising from minute 20 to 26. They hold nothing but the sizes of their frames.
+          if (q.get('c') === 'm6' && path === '/angel-one/dash.mpd') {
+            return res.end(`<MPD type="static"><Period><AdaptationSet contentType="video"><SegmentTemplate timescale="10000000" media="piece/$Bandwidth$/$Time$"><SegmentTimeline><S t="17981345195057420" d="40000000" r="899"/></SegmentTimeline></SegmentTemplate><Representation bandwidth="7800000"/><Representation bandwidth="400000"/></AdaptationSet></Period></MPD>`);
+          }
+          const piece = path.match(/^\/angel-one\/piece\/400000\/(\d+)$/);
+          if (piece) {
+            const n = Math.round((Number(piece[1]!.slice(-12)) - 345195057420) / 40000000), still = n >= 300 && n < 390 && n % 3 === 0 ? 25 : 0, box = Buffer.alloc(16 + 400);
+            box.writeUInt32BE(box.length, 0);
+            box.write('trun', 4);
+            box.writeUInt32BE(0x200, 8);
+            box.writeUInt32BE(100, 12);
+            for (let i = 0; i < 100; i++) box.writeUInt32BE(i < still ? 60 : 1500, 16 + i * 4);
+            fake.seen.pieces++;
+            return res.end(box);
+          }
           if (path.indexOf('/angel-one/') === 0) return sendStream(path.slice(11), req, res);
           const logo = path.match(/^\/logo\/(\d+)\.svg$/);
           if (!logo) { res.writeHead(404); return res.end(); }

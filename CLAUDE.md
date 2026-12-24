@@ -9,7 +9,7 @@ Unofficial Magyar Telekom TV GO player for LG webOS TVs, used with the owner's o
 ## Commands
 
 - `pnpm check`: types, unit tests, build, webOS 6 compatibility check, and the service's tests on every TV's Node version.
-- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. `--only=watching|pointer|extras|recovery|login` runs one part. Screenshots go to `dist/shots/`. Needs port 47810 free. `--simulator` uses LG's webOS 26 Simulator instead, unzipped into `~/.cache/tvgo-webos/simulator-26`; it has no playback test, because the test stream crashes it.
+- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version (Windows only). Add versions to run fewer: `node scripts/browsers.js 79`. `--only=watching|pointer|extras|own|recovery|login` runs one part. Screenshots go to `dist/shots/`. Needs port 47810 free. `--simulator` uses LG's webOS 26 Simulator instead, unzipped into `~/.cache/tvgo-webos/simulator-26`; it has no playback test, because the test stream crashes it.
 - `pnpm dev:service` with `pnpm dev`: the app in a computer's browser against a stand-in for Telekom. `node dist/test/fake.cjs --login` starts logged out.
 - `node scripts/nodes.js --guest`: checks the real Telekom calls that need no login, on every Node version.
 - `bash scripts/tv.sh install|launch|close|log`: the rooted TV, over SSH (override with `TV=` and `KEY=`), or a Developer Mode TV with `DEVICE=<ares name>`. `install` builds first and keeps the login.
@@ -25,7 +25,7 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 ## Architecture
 
 - `app/src/`: the interface, SolidJS. `state.ts` holds what is on screen, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves focus with the remote (`data-nav` items, `data-group` containers, `useLayer` per screen), `onair.ts` what is on now, `Guide.tsx` the guide's grid with its own arrow keys (data in `blocks.ts`), `Rows.tsx` long lists of which only the visible part exists, `lock.ts` the parental lock's rules, `Dialogs.tsx` the PIN pad and other questions, `i18n.ts` all texts, `settings.ts` theme and language.
-- `service/src/`: webOS JS service. `main.ts` runs while the app stays subscribed to its `start` method; `engine.ts` puts the parts together and serves the app on `127.0.0.1:47810`. Everything Telekom-specific is in `telekom.ts`, `login.ts`, `channels.ts`, `guide.ts`, `positions.ts`, `search.ts`, `account.ts` (devices, PIN) and `playback.ts`; `proxy.ts` passes media through.
+- `service/src/`: webOS JS service. `main.ts` runs while the app stays subscribed to its `start` method; `engine.ts` puts the parts together and serves the app on `127.0.0.1:47810`. Everything Telekom-specific is in `telekom.ts`, `login.ts`, `channels.ts`, `guide.ts`, `positions.ts`, `search.ts` (also a series' episodes), `account.ts` (devices, PIN) and `playback.ts`; `proxy.ts` passes media through.
 - `shared/api.ts`: what the two say to each other. The service names errors with a code; the app turns it into a text.
 - `service/test/fakeTelekom.ts`: the stand-in for Telekom, used by the service's tests, the browser tests and `pnpm dev:service`.
 - `scripts/build.js` builds both into `dist/`. The app is one plain script, because TVs refuse module scripts from local files.
@@ -39,6 +39,8 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 - Programmes: a finished one is rolled as `VOD_STREAMING` and is a recording counted from zero; one still on is the live stream with an earlier `start`. `player.ts` turns both into times of the broadcast (`spot`, `seek`).
 - `channels()` in `state.ts` is what is shown; `twins.ts` hides channels that also exist in HD and shortens the names. `allChannels()` is the whole subscription, which the account's order and favourites are kept by. Look an id up with `findChannel`.
 - Watch positions: Telekom answers 200 but keeps nothing from about the first five minutes.
+- Hidden channels (`hideChannel` in `state.ts`) and followed series (`followed.ts`) are only on the TV. `away(id)` tells whether a channel is hidden, by itself or with its HD twin.
+- Advertising: `breaks.ts` in the service reads the first 2 KB of every piece in the lowest quality, where the frames' sizes are not encrypted, and takes minutes with many still frames for a break. It opens no session and runs while the app asks (`ads.ts`). Only for what is watched behind live.
 - Parental lock: Telekom only checks the PIN; the app keeps to the age limit. Everything that plays goes through `attempt` in `watch.ts`, which asks `lock.ts`.
 - The search field is read-only until OK, because focus alone opens the TV's keyboard.
 - 1080p: the service rewrites the manifest's device class (`askFullHd` in `playback.ts`). Such a stream ends after six hours, so `watch.ts` opens it again before that; if it is refused, `player.ts` plays the usual 720p one.

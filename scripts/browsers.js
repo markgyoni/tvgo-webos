@@ -1,5 +1,5 @@
 // Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
-//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|extras|recovery|login]
+//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|extras|own|recovery|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
 import { spawn, spawnSync } from 'node:child_process';
@@ -223,7 +223,7 @@ async function watch(b) {
     await p.key('left'); await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('a programme to go on with', body('Félbehagyott műsor'));
     await p.key('right'); await p.until('it in focus', `${focus('.row')} && ${body('1 perc van hátra')} && $text('.about h1') === 'Félbehagyott műsor'`);
-    await p.key('left'); await p.key('down'); await p.key('down'); await p.key('ok');
+    await p.key('left'); await p.key('down'); await p.key('down'); await p.key('down'); await p.key('ok');
     await p.until('settings', body('Megjelenés'));
     await p.key('right'); await p.until('a theme button', focus('.choices'));
     await p.shot('settings-dark-hu');
@@ -252,7 +252,7 @@ async function extras(b) {
     await p.until('59 channels', listed(59));
     await p.key('ok'); await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
     await p.key('up'); await p.until('the list', focus('.row'));
-    await p.key('left'); await p.key('left'); await down(3); await p.key('ok');
+    await p.key('left'); await p.key('left'); await down(4); await p.key('ok');
     await p.until('the search', `!!document.querySelector('.field')`);
     await p.key('right'); await p.until('the field', `${focus('.field')} && document.activeElement.readOnly`);
     await p.key('ok'); await p.until('the field to take letters', `${focus('.field')} && !document.activeElement.readOnly`);
@@ -312,6 +312,69 @@ async function extras(b) {
     await p.until('its channel', `$text('.banner .number') === '9' && document.querySelector('video').currentTime > 0.3 && localStorage.getItem('reminders') === '[]' && document.documentElement.dataset.subtitles === 'large'`);
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-extras').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
+/** What is kept on the TV: hidden channels, followed series; and skipping advertising. */
+async function own(b) {
+  const p = await open(b, 'en');
+  const press = (selector, name) => p.run(`[...document.querySelectorAll('${selector}')].find((x) => x.textContent.startsWith('${name}')).click()`);
+  const at = `document.querySelector('video').currentTime`;
+  try {
+    await p.until('59 channels', listed(59));
+    await p.key('down'); await p.until('the second channel', row(2));
+    await p.key('right'); await p.until('the favourite button', `/avourite/.test(document.activeElement.textContent)`);
+    await p.until('all four buttons', `document.querySelectorAll('.actions button').length === 4`);
+    await p.key('right'); await p.until('the series', `document.activeElement.textContent === 'Follow series'`);
+    await p.key('ok'); await p.until('it to be followed', `document.activeElement.textContent === 'Stop following' && JSON.parse(localStorage.getItem('series')).length === 1`);
+    await p.shot('channel-buttons');
+    await p.key('down'); await p.until('the hide button', `document.activeElement.textContent === 'Hide'`);
+    await p.key('ok'); await p.until('the next channel instead', `${listed(58)} && ${row(3)} && ${body('Hidden')} && $text('.about h2') === 'Sport'`);
+    // Not by the number of places, nor in the search, but by its own number.
+    await p.key('up'); await p.until('the first channel', row(1)); await p.key('ok');
+    await p.until('the picture to move', `${at} > 0.3`);
+    await p.key('channelUp'); await p.until('the third channel', `$text('.banner .number') === '3'`);
+    await p.key('2'); await p.until('the hidden one', `$text('.banner .number') === '2'`);
+    await p.key('channelUp'); await p.until('the one after it', `$text('.banner .number') === '3'`);
+    await p.key('up'); await p.until('the list', focus('.row'));
+    await press('.categories button', 'Hidden'); await p.until('only the hidden one', listed(1));
+    await p.shot('hidden');
+    await press('.actions button', 'Show again'); await p.until('all channels', `${listed(59)} && !${body('Hidden')} && ${focus('.row')}`);
+    // The series.
+    await press('.rail button', 'Series'); await p.until('its episodes', `document.querySelectorAll('.list .row').length > 5 && $text('.about .plot').includes('miről szól')`);
+    await p.key('right'); await p.until('one in focus', focus('.categories, .row'));
+    await p.shot('series');
+    await p.run(`document.querySelector('.list .row').click()`); await p.until('the card', `${focus('.card')} && [...document.querySelectorAll('.card button')].some((x) => x.textContent === 'Stop following')`);
+    await p.key('back'); await p.until('the list again', `!document.querySelector('.card')`);
+    await press('.actions button', 'Stop following'); await p.until('none', `${body('You follow no series yet')} && localStorage.getItem('series') === '[]'`);
+    // Advertising. The test stream has none and is a minute long, so the answer is made up.
+    await p.run(`window.$real = window.fetch; window.fetch = function (url, o) {
+      if (String(url).indexOf('/api/breaks') < 0) return $real.call(window, url, o);
+      const start = Number(/start=(\\d+)/.exec(url)[1]);
+      return Promise.resolve(new Response(JSON.stringify({ breaks: [{ from: start + 4000, to: start + 30000 }], done: true })));
+    }`);
+    const replay = async () => {
+      await press('.rail button', 'Guide'); await p.until('the guide', `document.querySelectorAll('.cell').length > 10 && !document.querySelector('.guide').innerText.includes('Loading')`);
+      await press('.days button', 'Day before'); await p.until('yesterday', body('Yesterday') + ` && !document.querySelector('.guide').innerText.includes('Loading')`);
+      await p.until('its programmes', `!document.querySelector('.cell.now') && !!document.querySelector('.cell.past')`);
+      await p.run(`[...document.querySelectorAll('.cell:not(.past):not(.blank)')].find((e) => e.offsetWidth > 60).classList.add('mine')`);
+      await p.click('.cell.mine');
+      await p.until('the card', `!!document.querySelector('.card')`);
+      await p.run(`[...document.querySelectorAll('.card button')].find((x) => /^(Watch|From the start)$/.test(x.textContent)).click()`);
+      await p.until('the programme', `!document.querySelector('.menu') && ${at} > 0.3 && ${at} < 20`);
+    };
+    await replay();
+    await p.until('the offer to skip', `!!document.querySelector('.skip')`);
+    await p.shot('skip');
+    await p.key('ok'); await p.until('the end of the break', `${at} >= 29 && !document.querySelector('.skip')`);
+    await p.key('ok'); await p.until('the break on the time bar', `!!document.querySelector('.seek .ad') && ${focus('.controls')}`);
+    await p.shot('skip-timebar');
+    await p.key('back'); await p.run(`localStorage.setItem('ads', 'auto')`);
+    await p.key('up'); await p.until('the menu', `!!document.querySelector('.rail')`);
+    await press('.rail button', 'Settings'); await p.until('the settings', body('Ads in catch-up')); await press('.settings button', 'Skip by itself');
+    await replay();
+    await p.until('it to skip by itself', `${at} >= 29 && ${body('Ads skipped')}`);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-own').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
 /** Everything with the pointer, without a single key. */
@@ -384,7 +447,7 @@ async function recover(b, tell, gathered, last) {
     await gathered();
     if (last) {
       await p.key('up'); await p.until('the list', focus('.row'));
-      await p.key('left'); await p.key('left'); for (let i = 0; i < 4; i++) await p.key('down');
+      await p.key('left'); await p.key('left'); for (let i = 0; i < 5; i++) await p.key('down');
       await p.key('ok'); await p.until('the settings', body('Telefon'));
       await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent.includes('Telefon')).focus()`);
       await p.key('ok'); await p.until('the question', `${focus('.dialog')} && document.activeElement.textContent === 'Cancel'`);
@@ -433,6 +496,7 @@ const simulator = process.argv.includes('--simulator');
 if (wanted('watching')) await withService(simulator ? ['--no-stream'] : [], () => all(simulator ? 'menus' : 'watching', watch));
 if (!simulator) {
   if (wanted('pointer')) await withService([], () => all('pointer', pointer));
+  if (wanted('own')) await withService([], () => all('hiding, series, ads', own));
   if (wanted('extras')) await withService(['--pin'], () => all('extras', extras));
   // All browsers share the service, so they wait for each other before it goes away and before it comes back.
   if (wanted('recovery')) await withService([], (tell) => {

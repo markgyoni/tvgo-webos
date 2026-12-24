@@ -34,6 +34,8 @@ export interface Playback {
   play(request: PlayRequest): Promise<Stream>;
   /** What opening a channel will most likely answer, from another channel's address. It opens nothing. */
   ahead(id: string): Promise<Stream | null>;
+  /** Where a programme's pieces are, without opening it; null if that is not known. */
+  address(id: string, programme: { start: number; end: number }): Promise<string | null>;
   stop(): Promise<void>;
   /** Waits for the channel to be open, so it may be asked for at the same time. */
   licence(challenge: Buffer, turn?: number): Promise<Buffer>;
@@ -146,6 +148,11 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
       const ch = await channels.one(id);
       const manifest = st.live.manifest.replace('{id}', () => ch.mediaId);
       return { manifest, type: st.live.type, fullHd: askFullHd(manifest, Date.now()) };
+    },
+    async address(id, programme) {
+      if (!st.live) return null;
+      const full = askFullHd(st.live.manifest.replace('{id}', (await channels.one(id)).mediaId), Date.now(), programme);
+      return full ? full.manifest : null;
     },
     stop: () => inTurn(closeSessions),
     async licence(challenge, turn) {

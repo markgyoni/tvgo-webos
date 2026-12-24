@@ -100,6 +100,14 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [ ] Subtitle size on a real channel: on 2026-12-24 none of the 172 channels' live streams had separate subtitles.
 - *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
 
+**Extras asked for by the owner** (built, 2026-12-24)
+- [x] Hide a channel: the button is next to "Move" in the channel list. Hidden ones are kept on the TV only, under "Hidden", and still open by their number.
+- [x] Follow a series, from the channel list or a programme's card. The "Series" screen shows what is on, what comes within a day, and what can be watched.
+- [x] Skip advertising in catch-up: with OK, or by itself (a setting). Nothing in the stream marks it and the picture is protected, so it is guessed from the sizes of the frames (`service/src/breaks.ts`). A film of 2 h 50 min takes the G1 about 20 s, while it plays.
+  - Tried on 14 recordings of about two hours: breaks of 2 to 12 minutes on commercial channels, none on M1 and Duna World. Cartoon Network looks like advertising all the time, so nothing is offered there.
+  - [ ] Whether the breaks begin and end in the right place, by the owner: the picture is blank in screenshots.
+- Muting live advertising is left out. With only what is known at the time, a simulation on the same recordings muted 10 minutes of M1 without any advertising, and stayed silent about 24 s into the programme after a break.
+
 **Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
 - [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.
 - [x] Full pass with the pointer only and with arrows only, in the Chromium of every webOS version.

@@ -3,7 +3,7 @@ import type { Device } from '../../shared/api';
 import { api, log } from './api';
 import { t, type Text } from './i18n';
 import { loadPin } from './lock';
-import { hasPin, language, lockAge, lockUnrated, pairs, quality, setLanguage, setLockAge, setLockUnrated, setPairs, setQuality, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
+import { ads, hasPin, language, lockAge, lockUnrated, pairs, quality, setAds, setLanguage, setLockAge, setLockUnrated, setPairs, setQuality, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
 import { askPin, logout, setChecking, setMessage, setQuestion, status } from './state';
 import { restart } from './watch';
 
@@ -22,6 +22,7 @@ export function Settings() {
     <Choice title="quality" value={quality()} options={[['fullHd', () => '1080p'], ['hd', () => '720p']]} choose={(q) => { setQuality(q); restart(); }} />
     <Choice title="pairs" value={pairs()} options={[['hd', () => t('onlyHd')], ['both', () => t('both')]]} choose={setPairs} />
     <Choice title="subtitleSize" value={subtitleSize()} options={[['small', () => t('small')], ['normal', () => t('normal')], ['large', () => t('large')]]} choose={setSubtitleSize} />
+    <Choice title="ads" value={ads()} options={[['button', () => t('adsButton')], ['auto', () => t('adsAuto')], ['off', () => t('adsKeep')]]} choose={setAds} />
     <Show when={hasPin() === 'yes'} fallback={<section><h2>{t('lock')}</h2><p class="hint">{t(hasPin() === 'no' ? 'lockNeedsPin' : 'lockUnknown')}</p></section>}>
       {/* Every change needs the PIN, or the lock would keep nobody out. */}
       <Choice title="lock" value={lockAge()} options={[['off', () => t('off')], ['6', () => '6+'], ['12', () => '12+'], ['16', () => '16+'], ['18', () => '18+']]} choose={(a) => { if (a !== lockAge()) askPin(() => setLockAge(a)); }} />

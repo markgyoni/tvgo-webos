@@ -1,5 +1,6 @@
 // The buttons over the picture: channels, previous channel, audio, subtitles, sleep timer.
 import { For, Show, type JSX } from 'solid-js';
+import { adNow, breaks, skipAd } from './ads';
 import { clock } from './onair';
 import { languageName, t, type Text } from './i18n';
 import { focusItem, type Key, useLayer } from './nav';
@@ -44,7 +45,7 @@ function TimeBar() {
       seek(range().from + (e.clientX - line.left) / line.width * (range().to - range().from));
     }}>
       <span class="time">{length(at() - range().from)}</span>
-      <span class="line"><span class="playable" style={{ left: part(s().from), right: `calc(100% - ${part(Math.min(s().to, clock()))})` }} /><span class="done" style={{ width: part(at()) }} /><span class="knob" style={{ left: part(at()) }} /></span>
+      <span class="line"><span class="playable" style={{ left: part(s().from), right: `calc(100% - ${part(Math.min(s().to, clock()))})` }} /><For each={breaks()}>{(b) => <span class="ad" style={{ left: part(b.from), right: `calc(100% - ${part(b.to)})` }} />}</For><span class="done" style={{ width: part(at()) }} /><span class="knob" style={{ left: part(at()) }} /></span>
       <span class="time">{length(range().to - range().from)}</span>
     </button>}
   </Show>;
@@ -68,6 +69,7 @@ export function Controls() {
       <TimeBar />
       <div class="buttons">
         <Button name={paused() ? 'resume' : 'pause'} first press={() => hold(!paused())} />
+        <Show when={adNow()}><Button name="skipAds" press={skipAd} /></Show>
         <Show when={showing() && (replaying() || showing()!.restart)}><Button name="fromStart" press={fromStart} /></Show>
         <Show when={behind()}><Button name="live" press={() => play(current()!)} /></Show>
         <Button name="channels" press={openMenu} />

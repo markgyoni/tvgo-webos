@@ -25,6 +25,8 @@ export const [language, setLanguage] = remembered<Language>('language', ['hu', '
 export const [pairs, setPairs] = remembered<'hd' | 'both'>('pairs', ['hd', 'both'], 'hd');
 export type SubtitleSize = 'small' | 'normal' | 'large';
 export const [subtitleSize, setSubtitleSize] = remembered<SubtitleSize>('subtitleSize', ['small', 'normal', 'large'], 'normal');
+/** What to do with advertising in what is watched afterwards. */
+export const [ads, setAds] = remembered<'button' | 'auto' | 'off'>('ads', ['button', 'auto', 'off'], 'button');
 /** The parental lock: programmes from this age on ask for the PIN. */
 export type LockAge = 'off' | '6' | '12' | '16' | '18';
 export const [lockAge, setLockAge] = remembered<LockAge>('lockAge', ['off', '6', '12', '16', '18'], 'off');
@@ -42,5 +44,8 @@ export const lastChannel = note('last');
 export const channelsNote = note('channels');
 export const keysNote = note('keys');
 export const remindersNote = note('reminders');
+export const seriesNote = note('series');
+/** Ids of the channels that the viewer has hidden. */
+export const hiddenNote = note('hidden');
 /** Languages chosen last; empty subtitles mean off. */
 export const preferred = { audio: note('audio'), subtitles: note('subtitles') };

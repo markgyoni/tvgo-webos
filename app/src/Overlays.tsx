@@ -1,5 +1,6 @@
 // Shown over the picture: dark in both themes, so that they stay readable.
 import { Show } from 'solid-js';
+import { adNow, skipAd } from './ads';
 import { t } from './i18n';
 import { Bar } from './Channels';
 import { following, hour } from './onair';
@@ -36,6 +37,13 @@ export function Message() {
 
 export function Banner() {
   return <Show when={!menu() && !controls() && banner() && current()}><div class="banner"><ChannelLine /></div></Show>;
+}
+
+/** During advertising in what is watched afterwards. */
+export function SkipAd() {
+  return <Show when={adNow() && !menu() && !controls() && !banner() && !paused() && !problem()}>
+    <button class="skip" tabIndex={-1} onClick={skipAd}>{t('skipAds')}<span>{t('ok')}</span></button>
+  </Show>;
 }
 
 export function Notice() {

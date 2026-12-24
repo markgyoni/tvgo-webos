@@ -66,8 +66,8 @@ button:focus .bar span { background: var(--on-accent); }
 .about .plot { margin-top: 20px; font-size: 26px; line-height: 36px; max-height: 180px; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .about .plot:empty { display: none; }
 .about .next { margin-top: 20px; }
-.actions { position: absolute; bottom: 0; left: 0; right: 0; }
-.actions button { display: block; width: 100%; height: 80px; margin-top: 16px; border-radius: 16px; text-align: center; background: var(--raised); }
+.actions { position: absolute; bottom: 0; left: -8px; right: -8px; display: flex; flex-wrap: wrap; }
+.actions button { flex: 1 1 40%; height: 80px; margin: 16px 8px 0; font-size: 28px; border-radius: 16px; text-align: center; background: var(--raised); }
 .actions button:focus { background: var(--accent); }
 
 .guide { position: relative; width: 1720px; height: 100%; }
@@ -183,6 +183,7 @@ p.device { background: none; }
 .seek .time:last-child { text-align: right; opacity: .75; }
 .seek .line { position: relative; flex: 1; height: 10px; border-radius: 5px; background: rgba(128, 122, 138, .35); }
 .seek .playable, .seek .done { position: absolute; top: 0; height: 100%; border-radius: 5px; background: rgba(200, 195, 208, .45); }
+.seek .ad { position: absolute; top: 0; height: 100%; background: #f2c14e; }
 .seek .done { left: 0; background: var(--accent); }
 .seek .knob { position: absolute; top: -9px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--video-text); }
 .seek:focus .done { background: var(--on-accent); }
@@ -198,6 +199,8 @@ p.device { background: none; }
 .choicelist button { display: block; width: 100%; height: 80px; padding: 0 24px; border-radius: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choicelist button.on { color: #ff9a75; font-weight: bold; }
 .choicelist button:focus { color: var(--on-accent); }
+.skip { position: absolute; right: 80px; bottom: 60px; height: 92px; padding: 0 32px; border-radius: 16px; background: var(--video-panel); color: var(--video-text); }
+.skip span { margin-left: 24px; padding: 4px 16px; border: 2px solid currentColor; border-radius: 10px; font-size: 26px; }
 .notice { z-index: 2; position: absolute; right: 80px; top: 60px; max-width: 860px; padding: 28px 40px; border-radius: 20px; background: var(--bad); color: #fff; }
 .notice.calm { background: var(--video-panel); color: var(--video-text); }
 .notice .again { margin-top: 8px; font-size: 28px; opacity: .85; }

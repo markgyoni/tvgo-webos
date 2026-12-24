@@ -4,6 +4,7 @@ import * as path from 'path';
 import { URLSearchParams } from 'url';
 import { Failure, PlayRequest, PORT, Status } from '../../shared/api';
 import { createAccount } from './account';
+import { createBreaks } from './breaks';
 import { createChannels } from './channels';
 import { createGuide } from './guide';
 import { createHttp } from './http';
@@ -52,6 +53,7 @@ export function createEngine(o: Options): Engine {
   const guide = createGuide(login, channels, log, path.join(path.dirname(o.stateFile), 'guide'));
   const playback = createPlayback(net, store, log, login, channels, base, o.amp || AMP);
   const account = createAccount(login, telekom), search = createSearch(login, channels, guide, log);
+  const breaks = createBreaks(net, log, playback.address);
   const positions = createPositions(login, channels);
   const page = createLoginPage(login, log, o.loginPort || LOGIN_PORT);
   const media = createProxy(net, log, base);
@@ -85,8 +87,10 @@ export function createEngine(o: Options): Engine {
       }
       case 'GET /api/troubles': return ok(log.troubles());
       case 'POST /api/log': log('app: ' + (await body()).slice(0, 1000)); return ok({});
-      case 'POST /api/play': return ok(await playback.play(JSON.parse(await body()) as PlayRequest));
-      case 'GET /api/search': return ok(await search(query.get('text') || ''));
+      case 'POST /api/play': breaks.rest(); return ok(await playback.play(JSON.parse(await body()) as PlayRequest));
+      case 'GET /api/search': return ok(await search.find(query.get('text') || ''));
+      case 'GET /api/episodes': return ok(await search.episodes((query.get('series') || '').split(',').filter(Boolean)));
+      case 'GET /api/breaks': return ok(await breaks.find(query.get('channel') || '', { start: Number(query.get('start')), end: Number(query.get('end')) }, Number(query.get('from'))));
       case 'GET /api/devices': return ok(await account.devices());
       case 'POST /api/remove-device': await account.removeDevice((JSON.parse(await body()) as { id: string }).id); return ok({});
       case 'GET /api/parental': return ok({ pin: await account.hasPin() });
@@ -95,7 +99,7 @@ export function createEngine(o: Options): Engine {
       case 'GET /api/positions': return ok(await positions.list());
       case 'POST /api/position': await positions.save(JSON.parse(await body()) as SavedPosition); return ok({});
       case 'POST /api/forget': await positions.forget((JSON.parse(await body()) as { id: string }).id); return ok({});
-      case 'POST /api/stop': await playback.stop(); return ok({});
+      case 'POST /api/stop': breaks.rest(); await playback.stop(); return ok({});
       case 'GET /api/ahead': return ok(await playback.ahead(query.get('id') || ''));
       case 'POST /api/license': return send(res, 200, await playback.licence(await readBody(req), query.has('turn') ? Number(query.get('turn')) : undefined), 'application/octet-stream');
       default: return send(res, 404, '{}');
@@ -112,7 +116,7 @@ export function createEngine(o: Options): Engine {
     });
   });
 
-  const stop = () => { page.close(); return playback.stop(); };
+  const stop = () => { page.close(); breaks.rest(); return playback.stop(); };
   return {
     start(done) {
       if (server.listening) return done(null);

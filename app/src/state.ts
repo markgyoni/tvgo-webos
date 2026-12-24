@@ -3,16 +3,17 @@ import { batch, createEffect, createMemo, createRoot, createSignal, on } from 's
 import { createStore, reconcile } from 'solid-js/store';
 import type { Channel, Position, Programme, Status } from '../../shared/api';
 import { api, leave, log, startService } from './api';
+import { adNow, skipAd } from './ads';
 import type { Text } from './i18n';
 import type { Key } from './nav';
 import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
-import { channelsNote, lastChannel, pairs } from './settings';
+import { channelsNote, hiddenNote, lastChannel, pairs } from './settings';
 import { onlyHd, shortName, twins } from './twins';
 import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
-export type Menu = 'channels' | 'guide' | 'continue' | 'search' | 'settings';
+export type Menu = 'channels' | 'guide' | 'continue' | 'series' | 'search' | 'settings';
 export type Picker = 'audio' | 'subtitles' | 'sleep';
 
 /** A signal that goes back to empty after a while. */
@@ -34,7 +35,30 @@ export const channels = (): Channel[] => store.channels;
 let everyone: Channel[] = [];
 /** All of the subscription, as Telekom names them. */
 export const allChannels = (): Channel[] => everyone;
-const arrange = () => setStore('channels', reconcile(pairs() === 'hd' ? onlyHd(everyone) : everyone.map((c) => ({ ...c })), { key: 'id' }));
+const named = () => (pairs() === 'hd' ? onlyHd(everyone) : everyone.map((c) => ({ ...c })));
+// The channels the viewer has hidden. Telekom knows nothing of it.
+let hidden: string[] = [];
+try { hidden = JSON.parse(hiddenNote.get() || '[]') as string[]; } catch (e) { /* none */ }
+let gone = new Set<string>();
+/** Whether a channel was hidden, by itself or with its HD twin. */
+export const away = (id: string): boolean => gone.has(id);
+const [hiddenChannels, setHiddenChannels] = createSignal<Channel[]>([], { equals: (a, b) => a.length === b.length && a.every((c, i) => c.id === b[i]!.id && c.name === b[i]!.name) });
+export { hiddenChannels };
+function arrange(): void {
+  const list = named();
+  gone = new Set(hidden);
+  if (hidden.length && pairs() === 'hd') twins(everyone).forEach((twin, id) => { if (gone.has(twin.id)) gone.add(id); });
+  batch(() => {
+    setStore('channels', reconcile(list.filter((c) => !gone.has(c.id)), { key: 'id' }));
+    setHiddenChannels(list.filter((c) => gone.has(c.id)));
+  });
+}
+export function hideChannel(id: string, on: boolean): void {
+  if (on && channels().length < 2) return; // without channels there is no app
+  hidden = hidden.filter((x) => x !== id).concat(on ? id : []);
+  hiddenNote.set(JSON.stringify(hidden));
+  arrange();
+}
 function setChannels(list: Channel[]): void {
   everyone = list;
   channelsNote.set(JSON.stringify(list));
@@ -45,6 +69,10 @@ createRoot(() => createEffect(on(pairs, arrange, { defer: true })));
 export function findChannel(id: string | undefined): Channel | undefined {
   const shown = channels().find((c) => c.id === id), hidden = shown ? undefined : everyone.find((c) => c.id === id);
   return shown || (hidden && { ...hidden, name: shortName(hidden.name) });
+}
+/** The one to play for a channel: itself, or its HD twin; also when it is hidden. */
+function playable(of: Channel | undefined): Channel | undefined {
+  return shownFor(of) || findChannel((of && pairs() === 'hd' && twins(everyone).get(of.id)?.id) || of?.id);
 }
 /** The one that is shown for a channel: itself, or its HD twin. */
 function shownFor(of: Channel | undefined): Channel | undefined {
@@ -162,7 +190,7 @@ export async function enter(): Promise<void> {
     if (playing && list.some((c) => c.id === playing.id)) return;
     if (playing) quit(); // no longer in the subscription
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
-    const last = shownFor(list.find((c) => c.id === lastChannel.get()));
+    const last = playable(list.find((c) => c.id === lastChannel.get()));
     if (last) play(last); else setMenu('channels');
   } catch (e) {
     const p = explain(e);
@@ -185,7 +213,7 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   // The last channel starts as soon as the service is there, with the list as it was last.
   const known = knownChannels();
   if (known.length) setChannels(known);
-  const last = shownFor(known.find((c) => c.id === lastChannel.get()));
+  const last = playable(known.find((c) => c.id === lastChannel.get()));
   if (last) play(last);
   // The rest keeps the service busy for most of a second, so the picture goes first.
   const shown = !last ? Promise.resolve() : new Promise<void>((done) => {
@@ -199,9 +227,8 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   if (status()!.loggedIn) await shown;
   // Once a channel plays, the ones that may come next are looked up.
   const likely = () => {
-    const list = channels(), at = list.findIndex((c) => c.id === shownFor(current() || undefined)?.id), before = previous();
-    if (at < 0 || list.length < 2 || !picture()) return;
-    [list[(at + 1) % list.length], list[(at - 1 + list.length) % list.length], list[(at + 2) % list.length], before].forEach((c) => { if (c) prepare(c); });
+    if (!current() || channels().length < 2 || !picture()) return;
+    [beside(1), beside(-1), beside(2), previous()].forEach((c) => { if (c) prepare(c); });
   };
   let soon = 0;
   createRoot(() => createEffect(on([current, picture], () => { clearTimeout(soon); if (picture()) soon = window.setTimeout(likely, 300); })));
@@ -210,9 +237,20 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   await enter();
 }
 
+/** The shown channel that many places on. */
+function beside(by: number): Channel | undefined {
+  const list = channels(), id = shownFor(current() || undefined)?.id;
+  let at = list.findIndex((c) => c.id === id);
+  if (at < 0 && current()) {
+    // A hidden one: from where it would be.
+    const place = everyone.findIndex((c) => c.id === current()!.id), after = everyone.slice(place + 1).find((c) => list.some((x) => x.id === c.id));
+    at = after ? list.findIndex((c) => c.id === after.id) : 0;
+    if (by > 0) by--;
+  }
+  return list[(at + by + list.length) % list.length];
+}
 function step(by: number): void {
-  const list = channels(), at = list.findIndex((c) => c.id === shownFor(current() || undefined)?.id);
-  const next = list[(at + by + list.length) % list.length];
+  const next = beside(by);
   if (next) play(next);
 }
 
@@ -224,7 +262,7 @@ function digit(d: string): void {
   setTyped(number);
   clearTimeout(typing);
   typing = window.setTimeout(() => {
-    const channel = number === '0' ? previous() : channels().find((c) => c.number === Number(number)) || shownFor(everyone.find((c) => c.number === Number(number)));
+    const channel = number === '0' ? previous() : channels().find((c) => c.number === Number(number)) || playable(everyone.find((c) => c.number === Number(number)));
     setTyped('');
     if (channel) { setMenu(null); play(channel); }
   }, 1500);
@@ -261,6 +299,7 @@ export function onKey(key: Key, layered: boolean): void {
   if (layered) return;
   if (locked() && key === 'ok') return void setLeftClosed(null);
   if (key === 'back') return leave();
+  if (key === 'ok' && adNow() && !paused()) return skipAd();
   if (key === 'ok' || key === 'right') return setControls(true);
   openMenu();
 }

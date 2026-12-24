@@ -34,6 +34,10 @@ export interface Position {
   programme: string;
   seconds: number; runtime: number;
 }
+/** An advertising break, in milliseconds since 1970. */
+export interface Break { from: number; to: number }
+/** The breaks found so far; `done` when there is nothing more to look at. */
+export interface Breaks { breaks: Break[]; done: boolean }
 /** A programme found by its title. */
 export interface Found { channel: string; programme: Programme }
 /** A device logged in to the account. */

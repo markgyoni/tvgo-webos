@@ -9,7 +9,7 @@ import { clock, episode, hour } from './onair';
 import { usePlot } from './plot';
 import { reminded } from './reminders';
 import { RowList } from './Rows';
-import { allChannels, channels, findChannel, onUse, watchLive } from './state';
+import { allChannels, away, channels, findChannel, onUse, watchLive } from './state';
 import { once } from './twins';
 
 interface Hit { channel: Channel; programme: Programme | null }
@@ -36,7 +36,7 @@ async function search(then?: () => void): Promise<void> {
   try {
     const found = await api.search(wanted);
     if (mine !== asked) return;
-    setHits(named.concat(once(found, allChannels()).reduce<Hit[]>((list, f) => { const channel = findChannel(f.channel); return channel ? list.concat({ channel, programme: f.programme }) : list; }, [])));
+    setHits(named.concat(once(found.filter((f) => !away(f.channel)), allChannels()).reduce<Hit[]>((list, f) => { const channel = findChannel(f.channel); return channel ? list.concat({ channel, programme: f.programme }) : list; }, [])));
     setNote(hits().length ? null : 'nothingFound');
     then?.();
   } catch (e) {

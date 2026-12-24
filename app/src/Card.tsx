@@ -5,6 +5,7 @@ import { useLayer } from './nav';
 import { clock, episode, hour } from './onair';
 import { usePlot } from './plot';
 import { reminded, toggleReminder } from './reminders';
+import { follows, toggleSeries } from './followed';
 import { leftAt, setMenu, watchLive } from './state';
 import { play } from './watch';
 
@@ -31,6 +32,7 @@ export function Card(p: { channel: Channel; programme: Programme; close: () => v
       </Show>
       <button data-nav onClick={() => watchLive(p.channel)}>{t(over() || coming() ? 'watchChannel' : 'watch')}</button>
       <Show when={!over() && !coming() && p.programme.restart}><button data-nav onClick={() => replay(null)}>{t('fromStart')}</button></Show>
+      <Show when={p.programme.series}><button data-nav onClick={() => toggleSeries(p.programme)}>{t(follows(p.programme.series) ? 'unfollow' : 'follow')}</button></Show>
       <button data-nav onClick={() => p.close()}>{t('close')}</button>
     </div>
   </div>;
