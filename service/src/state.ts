@@ -9,7 +9,7 @@ export interface Session { channelId: string; mediaId: string; sessionId: string
 
 /** Everything kept between runs, in state.json. The names are the demo's, so its login carries over. */
 export interface State {
-  consts?: Record<string, string>; config_at?: number; pin_key?: string;
+  consts?: Record<string, string>; config_at?: number; /** A live manifest's address, with {id} for the channel. */ live?: { manifest: string; type: string }; pin_key?: string;
   device_id?: string; session_id?: string; device_uuid?: string;
   tenant?: { login_url: string; refresh_login_url: string }; tenant_at?: number;
   access_token?: string; access_expires?: number; refresh_token?: string; sts_slot?: string;

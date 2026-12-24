@@ -1,9 +1,11 @@
 import shaka from 'shaka-player/dist/shaka-player.dash.js';
-import type { Channel, Programme } from '../../shared/api';
+import type { Channel, Programme, Stream } from '../../shared/api';
 import { api, ApiError, log, SERVICE } from './api';
 import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
-import { preferred, quality } from './settings';
+import { createKeys, psshIn } from './keys';
+import { firstPieces, simple } from './manifest';
+import { keysNote, preferred, quality } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
 const RECOVERABLE = 1; // Shaka: it tries again by itself
@@ -20,6 +22,8 @@ export interface Player {
   /** Resolves to the picture size, or null when another start or a stop overtook this one. */
   start(channel: Channel, replay: Replay | null): Promise<string | null>;
   stop(): void;
+  /** Looks up what a channel's start will need. It opens nothing at Telekom. */
+  prepare(channel: Channel): void;
   /** Picture size now, such as 1920×1080. */
   size(): string;
   /** When this stream has to be opened again, or null. */
@@ -76,22 +80,90 @@ type AudioTrack = shaka.extern.AudioTrack;
 const audioId = (a: AudioTrack) => [a.language, a.roles.join(), a.channelsCount, a.label].join('|');
 const described = (t: { roles: string[] }) => t.roles.some((r) => /descri/.test(r));
 
+const KEY_FRESH = 10 * 60000, KNOWN_FRESH = 5 * 60000;
+/** Two addresses of the same stream: only the window's ends may differ. */
+export function sameStream(a: string, b: string): boolean {
+  const bare = (s: string) => s.replace(/([?&])(start|end)=[^&]*/g, '$1');
+  return bare(a) === bare(b);
+}
+
 export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents): Promise<Player> {
   shaka.polyfill.installAll();
   const player = new shaka.Player();
   await player.attach(video);
   player.configure({
-    drm: { servers: { [WIDEVINE]: SERVICE + '/api/license' }, parseInbandPsshEnabled: true, retryParameters: { maxAttempts: 1 } },
-    streaming: { bufferingGoal: 20, rebufferingGoal: 2 },
+    streaming: { bufferingGoal: 20, rebufferingGoal: 1 },
   });
   const { MANIFEST, SEGMENT } = shaka.net.NetworkingEngine.RequestType;
   player.getNetworkingEngine()!.registerRequestFilter((type: number, request: { uris: string[] }) => {
     if (type === MANIFEST || type === SEGMENT) request.uris = request.uris.map(proxied);
   });
+  let starts = 0;
+  const epoch = Date.now(); // the service outlives a reload of the app, so its counting must go on
+  // Trouble with the protection. It belongs to the current start, and that has to say so itself while it is still going on.
+  let broken: ((e: unknown) => void) | null = null;
+  const keys = createKeys(video, {
+    licence: api.licence,
+    failed(e, drm) {
+      report(e, 'licence:');
+      const what = drm ? Object.assign(new Error((e as Error).message), { code: 6001 }) : e;
+      if (broken) broken(what); else events.failed(explain(what));
+    },
+  });
+  const psshs = new Map<string, { at: number; pssh: Promise<string | null> }>();
+  /** The key that a track's first piece names. */
+  const psshOf = (piece: string): Promise<string | null> => {
+    const have = psshs.get(piece);
+    if (have && Date.now() - have.at < KEY_FRESH) return have.pssh;
+    const pssh = fetch(piece).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status)))).then((d) => psshIn(new Uint8Array(d)))
+      .catch(() => { psshs.delete(piece); return null; }); // it is found again when the piece itself is played
+    psshs.delete(piece);
+    psshs.set(piece, { at: Date.now(), pssh });
+    if (psshs.size > 200) psshs.delete(psshs.keys().next().value!);
+    return pssh;
+  };
+  // The stream being started or played: its manifest, and where its pieces are. What still comes from the one before is not looked at.
+  let address = '', folder = '';
+  /** The keys that a stream needed last time. */
+  const lastKeys = new Map<string, { at: number; psshs: Set<string> }>();
+  const bare = (uri: string) => uri.split('?')[0]!;
+  try {
+    // The channel that played last is likely to be the first one now.
+    const [stream, ...known] = JSON.parse(keysNote.get() || '[]') as string[];
+    if (stream) lastKeys.set(stream, { at: Date.now(), psshs: new Set(known) });
+  } catch (e) { /* it is only faster with them */ }
+  function remember(stream: string, pssh: string): void {
+    const have = lastKeys.get(stream);
+    if (have && Date.now() - have.at < KEY_FRESH) have.psshs.add(pssh); else lastKeys.set(stream, { at: Date.now(), psshs: new Set([pssh]) });
+  }
+  /** From here on this is the stream. Its keys are asked for now if they are known. */
+  function expect(manifest: string): void {
+    const next = bare(proxied(manifest));
+    if (address === next) return;
+    address = next;
+    folder = '';
+    const have = lastKeys.get(next);
+    if (have && Date.now() - have.at < KEY_FRESH) have.psshs.forEach((pssh) => keys.need(pssh));
+  }
+  player.getNetworkingEngine()!.registerResponseFilter((type: number, response: { data: ArrayBuffer | ArrayBufferView; uri: string; originalUri: string }) => {
+    if (type === MANIFEST) {
+      const xml = new TextDecoder().decode(response.data), mine = address;
+      if (!folder && bare(response.originalUri) === mine) {
+        folder = bare(response.uri).replace(/[^/]*$/, '');
+        firstPieces(xml, response.uri).forEach((piece) => { void psshOf(piece).then((pssh) => { if (!pssh || mine !== address) return; remember(mine, pssh); keys.need(pssh); }); });
+      }
+      response.data = new TextEncoder().encode(simple(xml)).buffer as ArrayBuffer;
+    } else if (type === SEGMENT && folder && response.uri.indexOf(folder) === 0) {
+      // A programme's key may change on the way.
+      const pssh = psshIn(response.data instanceof ArrayBuffer ? new Uint8Array(response.data) : new Uint8Array(response.data.buffer, response.data.byteOffset, response.data.byteLength));
+      if (pssh) keys.need(pssh);
+    }
+  });
   player.addEventListener('error', (e: unknown) => {
     const { detail } = e as { detail: { severity?: number; code?: number } };
     if (detail.code === INTERRUPTED) return;
     if (detail.severity === RECOVERABLE) return report(detail, 'player goes on after');
+    keys.distrust();
     report(detail);
     events.failed(explain(detail));
   });
@@ -102,6 +174,16 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
 
   video.addEventListener('ended', () => events.ended());
 
+  const known = new Map<string, { at: number; stream: Promise<Stream | null> }>();
+  /** Where a channel's stream will be, unless Telekom changes it. */
+  const ahead = (id: string): Promise<Stream | null> => {
+    const have = known.get(id);
+    if (have && Date.now() - have.at < KNOWN_FRESH) return have.stream;
+    const stream = api.ahead(id).then((s) => { if (!s) known.delete(id); return s; }, () => { known.delete(id); return null; });
+    known.set(id, { at: Date.now(), stream });
+    return stream;
+  };
+
   let playing: Replay | null = null;
   /** The time of the broadcast at the stream's zero. */
   const zero = (): number | null => {
@@ -109,28 +191,61 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
     return playing ? playing.programme.start - player.seekRange().start * 1000 : null;
   };
 
-  let starts = 0, until: number | null = null;
+  let until: number | null = null;
   const refused = new Set<string>(); // channels without Full HD, until the app is opened again
   const size = () => { const v = player.getVariantTracks().find((x) => x.active); return v && v.width ? `${v.width}×${v.height}` : ''; };
   // A finished programme is a recording, counted from its beginning; one that is still on is live, and counted by the clock.
-  const load = (manifest: string) => player.load(manifest,
+  const load = (manifest: string | shaka.media.PreloadManager) => player.load(manifest,
     !playing ? null : playing.programme.end <= Date.now() ? (playing.at - playing.programme.start) / 1000 : new Date(playing.at), 'application/dash+xml');
   return {
     async start(channel, replay) {
       const mine = ++starts, began = Date.now(), overtaken = () => mine !== starts;
+      let early: { manifest: string; preload: Promise<shaka.media.PreloadManager | null> } | null = null;
+      const drop = () => { const e = early; early = null; if (e) e.preload.then((p) => p && p.destroy(), () => undefined); };
       try {
-        await player.unload();
-        if (overtaken()) return null;
-        const stream = await api.play({ id: channel.id, programme: replay ? { start: replay.programme.start, end: replay.programme.end } : undefined });
-        if (overtaken()) return null;
+        // All at once: the old stream goes, Telekom opens the new one, and what the new one needs is on its way.
+        const unloading = player.unload();
+        // Trouble with the licence ends an attempt like any other.
+        const attempt = (): Promise<never> => {
+          address = '';
+          keys.begin(epoch + mine, unloading);
+          const trouble = new Promise<never>((_, no) => { broken = no; });
+          trouble.catch(() => undefined);
+          return trouble;
+        };
+        let trouble = attempt();
+        const opening = api.play({ id: channel.id, turn: epoch + mine, programme: replay ? { start: replay.programme.start, end: replay.programme.end } : undefined });
+        opening.catch(() => undefined); // looked at below
+        unloading.catch(() => undefined);
         const audio = preferred.audio.get();
-        player.configure({ preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })) });
+        player.configure({
+          preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })),
+        });
+        const guess = replay ? null : await ahead(channel.id);
+        if (overtaken()) return null;
+        const likely = guess && (quality() === 'fullHd' && !refused.has(channel.id) && guess.fullHd ? guess.fullHd.manifest : guess.manifest);
+        if (likely) {
+          expect(likely);
+          const preload = player.preload(likely, null, 'application/dash+xml');
+          preload.catch(() => undefined);
+          early = { manifest: likely, preload };
+        }
+        const [stream] = await Promise.all([opening, unloading]);
+        if (overtaken()) { drop(); return null; }
         until = null;
         playing = replay;
+        /** The stream that is on its way already, if it is this one. */
+        const ready = async (manifest: string): Promise<string | shaka.media.PreloadManager> => {
+          const e = early;
+          if (!e || !sameStream(e.manifest, manifest)) { drop(); return manifest; }
+          early = null;
+          try { return await e.preload || manifest; } catch (x) { return manifest; }
+        };
         let full = quality() === 'fullHd' && !refused.has(channel.id) ? stream.fullHd : undefined;
         if (full) {
           try {
-            await load(full.manifest);
+            expect(full.manifest);
+            await Promise.race([trouble, ready(full.manifest).then(load)]);
             until = full.until;
           } catch (e) {
             if (overtaken()) return null;
@@ -138,17 +253,29 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
             // With the network down, the usual stream fails too, and says nothing about this one.
             if (explain(e).kind !== 'network' || (e as { code?: number }).code === 1001) refused.add(channel.id);
             full = undefined;
+            trouble = attempt();
           }
         }
-        if (!full) await load(stream.manifest);
+        if (!full) expect(stream.manifest);
+        if (!full) await Promise.race([trouble, ready(stream.manifest).then(load)]);
         if (overtaken()) return null;
         const subtitles = preferred.subtitles.get();
         player.selectTextTrack((subtitles && player.getTextTracks().find((x) => x.language === subtitles)) || null);
-        await video.play();
+        await Promise.race([trouble, video.play()]);
+        if (mine === starts) broken = null;
+        const used = lastKeys.get(address);
+        if (used && !replay) keysNote.set(JSON.stringify([address, ...Array.from(used.psshs)]));
         const track = player.getVariantTracks().find((x) => x.active);
-        log(`PLAYING ${channel.name}${replay ? ' from the archive' : ''} ${size()} of ${Math.max(0, ...player.getVariantTracks().map((x) => x.height || 0))}p ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms`);
+        log(`PLAYING ${channel.name}${replay ? ' from the archive' : ''} ${size()} of ${Math.max(0, ...player.getVariantTracks().map((x) => x.height || 0))}p ${track?.videoCodec}/${track?.audioCodec} after ${Date.now() - began} ms, ${Math.round(performance.now())} ms after the app opened`);
         return overtaken() ? null : size();
       } catch (e) {
+        drop();
+        // What was known may be the reason: look it all up again.
+        known.delete(channel.id);
+        psshs.clear();
+        lastKeys.clear();
+        if (!overtaken()) keys.distrust();
+        if (mine === starts) broken = null;
         if (overtaken() || (e as { code?: unknown }).code === INTERRUPTED) return null;
         report(e);
         throw e;
@@ -156,8 +283,19 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
     },
     stop() {
       starts++;
+      broken = null;
+      address = folder = '';
+      keys.end();
       player.unload().catch(() => undefined);
       api.stop().catch(() => undefined);
+    },
+    prepare(channel) {
+      void ahead(channel.id).then(async (s) => {
+        if (!s) return;
+        const manifest = proxied(quality() === 'fullHd' && !refused.has(channel.id) && s.fullHd ? s.fullHd.manifest : s.manifest);
+        const r = await fetch(manifest);
+        if (r.ok) firstPieces(await r.text(), manifest).forEach((piece) => { void psshOf(piece).then((pssh) => { if (pssh) { remember(bare(manifest), pssh); keys.prepare(pssh); } }); });
+      }).catch(() => undefined); // it only saves time
     },
     size,
     spot() {

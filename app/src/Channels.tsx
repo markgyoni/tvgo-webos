@@ -7,7 +7,7 @@ import { usePlot } from './plot';
 import { RowList, type Rows } from './Rows';
 import { airing, episode, following, hour, progress } from './onair';
 import { category, channels, moveChannel, setCategory, setFavourite, setMenu } from './state';
-import { current, play } from './watch';
+import { current, play, prepare } from './watch';
 
 const FAVOURITES = '*favourites', RADIO = '*radio', ALL = '*all';
 export const STAR = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z';
@@ -74,9 +74,16 @@ export function Channels() {
     return draft() || channels().filter((c) => of === ALL || (of === FAVOURITES ? c.favourite : of === RADIO ? c.radio : !c.radio && c.genres.indexOf(of) >= 0));
   });
   const [pointed, setPointed] = createSignal<string | null>(null);
-  const first = () => (shown().some((c) => c.id === current()?.id) ? current()!.id : shown()[0]?.id);
+  const first = createMemo(() => (shown().some((c) => c.id === current()?.id) ? current()!.id : shown()[0]?.id));
   const channel = () => channels().find((c) => c.id === (pointed() || first()));
   createEffect(when(chosen, () => { rows!.show(0); setPointed(null); }, { defer: true }));
+  // Staying on a channel means that it may be next.
+  createEffect(when(pointed, (id) => {
+    const c = id && channels().find((x) => x.id === id);
+    if (!c) return;
+    const timer = setTimeout(() => prepare(c), 250);
+    onCleanup(() => clearTimeout(timer));
+  }));
   onCleanup(() => { setMoving(null); setDraft(null); });
 
   const press = (c: Channel) => {

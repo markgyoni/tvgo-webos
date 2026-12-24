@@ -22,7 +22,11 @@ export interface Stream {
   fullHd?: { manifest: string; until: number | null };
 }
 /** What to play: a channel, or one of its programmes from the beginning. */
-export interface PlayRequest { id: string; programme?: { start: number; end: number } }
+export interface PlayRequest {
+  id: string;
+  /** Counts the app's starts, so that a licence can be asked for before the answer. */
+  turn?: number;
+  programme?: { start: number; end: number } }
 /** How far a finished programme was watched, here or in Telekom's own app. */
 export interface Position {
   id: string; channel: string; start: number; end: number; title: string; image: string;

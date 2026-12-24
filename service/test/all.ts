@@ -165,6 +165,55 @@ test('plays, gets a licence and closes the session', true, async ({ fake, state,
   assert.deepStrictEqual(state().sessions, []);
 });
 
+test('gives a licence that is asked for together with its channel', true, async ({ fake }) => {
+  fake.slowRoll = 200;
+  const start = (turn: number, id: string) => call(HERE + '/api/play', JSON.stringify({ id, turn })), licence = (turn: number) => call(`${HERE}/api/license?turn=${turn}`, 'challenge-challenge');
+  const [early, first] = await Promise.all([licence(1), start(1, '3')]);
+  assert.strictEqual(first.status, 200);
+  assert.strictEqual(early.text, 'licence:challenge-challenge');
+  // Three fast changes: the one in the middle never reaches Telekom, and an old channel's request gets nothing.
+  const all = [start(2, '4')];
+  await wait(50);
+  all.push(start(3, '5'), start(4, '6'));
+  await wait(50);
+  const [old, last] = await Promise.all([licence(2), licence(4)]);
+  assert.strictEqual(old.json.code, 'overtaken');
+  assert.strictEqual(last.text, 'licence:challenge-challenge');
+  assert.deepStrictEqual((await Promise.all(all)).map((r) => r.status === 200), [true, false, true]);
+  assert.strictEqual(fake.seen.rolls.length, 3);
+  await wait(50);
+  assert.strictEqual(fake.seen.open.length, 1);
+});
+
+test('tells ahead where a channel will be, without opening it', true, async ({ fake, play }) => {
+  const ahead = async (id: string): Promise<Stream | null> => (await call(HERE + '/api/ahead?id=' + id)).json;
+  assert.strictEqual(await ahead('4'), null, 'nothing is known before the first channel');
+  await play('3');
+  const guess = (await ahead('4'))!;
+  assert.strictEqual(fake.seen.rolls.length, 1);
+  assert.strictEqual(fake.seen.open.length, 1);
+  const real: Stream = (await play('4')).json, bare = (x: string) => x.replace(/(start|end)=[^&]*/g, '');
+  assert.strictEqual(guess.manifest, real.manifest);
+  assert.strictEqual(bare(guess.fullHd!.manifest), bare(real.fullHd!.manifest));
+});
+
+test('makes room when there are too many streams', true, async ({ fake, play, state }) => {
+  await play('3');
+  fake.once['/v1/client/roll'] = { body: { result: 'failure', response: { code: '2413', message: 'too many' } } };
+  assert.strictEqual((await play('4')).status, 200);
+  assert.strictEqual(fake.seen.open.length, 1);
+  assert.strictEqual(state().sessions!.length, 1);
+});
+
+test('starts the last channel from the list as it was', true, async ({ fake, stateFile }) => {
+  await call(HERE + '/api/channels');
+  const file = path.join(path.dirname(stateFile), 'channels.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.strictEqual(kept.list.length, 60);
+  assert.strictEqual(fake.seen.open.length, 0);
+  await call(HERE + '/api/logout', '{}');
+  assert.ok(!fs.existsSync(file), 'gone with the login');
+});
+
 test('plays programmes from their beginning', true, async ({ fake, play }) => {
   const HALF = HOUR / 2, now = Math.floor(Date.now() / 1000) * 1000, at = (t: number) => new Date(t).toISOString().replace('.000', '');
   const from = async (start: number, end: number): Promise<Stream> => (await play('4', { start, end })).json;

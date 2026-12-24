@@ -1,5 +1,5 @@
 // A long list of rows of one height. Only those in view and a few beside them exist, which keeps it fast on a TV.
-import { createMemo, createSignal, For, type JSX, onMount } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount } from 'solid-js';
 
 const SCREEN = 1080, BESIDE = 6;
 
@@ -10,9 +10,13 @@ export function RowList<T extends object>(p: {
 }) {
   let box!: HTMLDivElement;
   const [scrolled, setScrolled] = createSignal(0);
-  const most = Math.ceil(SCREEN / p.height) + 2 * BESIDE;
-  const from = createMemo(() => Math.max(0, Math.min(Math.floor(scrolled() / p.height) - BESIDE, p.items.length - most)));
-  const shown = createMemo(() => p.items.slice(from(), from() + most));
+  // The ones beside follow once the list is on screen, so that it opens faster.
+  const [beside, setBeside] = createSignal(0);
+  const later = setTimeout(() => setBeside(BESIDE), 150);
+  onCleanup(() => clearTimeout(later));
+  const most = () => Math.ceil(SCREEN / p.height) + 1 + 2 * beside();
+  const from = createMemo(() => Math.max(0, Math.min(Math.floor(scrolled() / p.height) - beside(), p.items.length - most())));
+  const shown = createMemo(() => p.items.slice(from(), from() + most()));
   const show = (index: number) => {
     const top = Math.max(0, (index + .5) * p.height - (box.clientHeight || SCREEN) / 2);
     setScrolled(top); // the rows are there at once, before the browser tells of the scrolling

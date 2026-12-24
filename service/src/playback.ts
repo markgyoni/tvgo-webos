@@ -11,7 +11,7 @@ export const AMP = 'https://ottapp-appgw-amp-a.proda.dtp.tv3cloud.com/';
 const OWNER = 'hu001';
 const PROFILE = { model: 'Desktop', osVersion: '10', vendorName: 'Microsoft', osName: 'HTML5', wvLevel: 'L3' };
 // Telekom's error numbers.
-const VPN = 7027, NOT_SUBSCRIBED = 3097, DEVICE_GONE = 3008, NOT_IN_ARCHIVE = 2401, NO_LONGER_IN_ARCHIVE = 2425;
+const VPN = 7027, NOT_SUBSCRIBED = 3097, DEVICE_GONE = 3008, NOT_IN_ARCHIVE = 2401, NO_LONGER_IN_ARCHIVE = 2425, TOO_MANY = 2413;
 
 // The web client's streams stop at 720p; this device class gets 1080p. It wants a window with real ends.
 const FULL_HD = 'AndroidSTB_wv1', REWIND = 15 * 60 * 1000, HORIZON = 6 * HOUR;
@@ -32,8 +32,11 @@ interface Roll { cdns?: { cdn?: { base_uri: string } | { base_uri: string }[] };
 
 export interface Playback {
   play(request: PlayRequest): Promise<Stream>;
+  /** What opening a channel will most likely answer, from another channel's address. It opens nothing. */
+  ahead(id: string): Promise<Stream | null>;
   stop(): Promise<void>;
-  licence(challenge: Buffer): Promise<Buffer>;
+  /** Waits for the channel to be open, so it may be asked for at the same time. */
+  licence(challenge: Buffer, turn?: number): Promise<Buffer>;
 }
 
 export function createPlayback(http: Http, store: Store, log: Log, login: Login, channels: Channels, base: string, ampBase: string): Playback {
@@ -75,19 +78,19 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     if (beat) clearInterval(beat);
     beat = null;
     current = null;
-    const old = st.sessions || [];
-    for (const s of old) {
+    const old = (st.sessions || []).slice();
+    await Promise.all(old.map(async (s) => {
       try { await beacon(s, true); } catch (e) { log('closing a session: ' + (e as Error).message); }
       st.sessions = (st.sessions || []).filter((x) => x.sessionId !== s.sessionId);
-    }
+    }));
     if (old.length) store.save();
   }
 
   async function open({ id, programme }: PlayRequest): Promise<Stream> {
-    const ch = (await channels.list()).filter((c) => c.id === id)[0];
-    if (!ch) throw new EngineError('unknownChannel', 'Unknown channel');
-    await closeSessions();
-    await register(id);
+    const ch = await channels.one(id);
+    // At the same time as the new one opens, to save a round trip.
+    const closing = closeSessions();
+    try { await register(id); } catch (e) { await closing; throw e; }
     const s: Session = { channelId: id, mediaId: ch.mediaId, sessionId: uuid() };
     const params = { mediaId: s.mediaId, ownerUid: OWNER, sessionId: s.sessionId, enablelowlatency: 'false' };
     // A finished programme comes from the archive; one that is still on is the live stream with an earlier start.
@@ -95,9 +98,12 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     const body = { roll: over ? { isLive: false, rightsMode: 'VOD_STREAMING', startTime: iso(programme!.start), inhome: 'yes' } : { isLive: true, rightsMode: 'LIVE', inhome: 'yes' } };
     let r: Roll;
     try { r = await amp<Roll>('/v1/client/roll', params, body, id); } catch (e) {
-      if (!(e instanceof EngineError) || e.number !== DEVICE_GONE) throw e;
-      await login.account(true); // the device was dropped from the account
-      await register(id);
+      await closing;
+      if (!(e instanceof EngineError) || (e.number !== DEVICE_GONE && e.number !== TOO_MANY)) throw e;
+      if (e.number === DEVICE_GONE) {
+        await login.account(true); // the device was dropped from the account
+        await register(id);
+      }
       r = await amp<Roll>('/v1/client/roll', params, body, id);
     }
     st.sessions = (st.sessions || []).concat(s);
@@ -108,13 +114,15 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
     beat = setInterval(() => { beacon(s, false).catch((e: Error) => log('beacon: ' + e.message)); }, (Number(r.beacon_interval) || 240) * 1000);
     let manifest = cdn.base_uri.replace(/\/+$/, '') + '/' + r.manifest_uri.replace(/^\/+/, '');
     const type = String(r.package_type || 'dash').toLowerCase();
+    if (!programme && manifest.indexOf(ch.mediaId) > 0) st.live = { manifest: manifest.replace(ch.mediaId, '{id}'), type };
     if (programme && !over) manifest = manifest.replace('start=LIVE', 'start=' + iso(programme.start));
     log(`playing ${ch.name}${programme ? ' from ' + iso(programme.start) : ''} (${type}) ${manifest.split('?')[0]}`);
     return { manifest, type, fullHd: askFullHd(manifest, Date.now(), programme) };
   }
 
   // One start or stop at a time, however fast the zapping: a stop during a start would leave its session open.
-  let queue: Promise<unknown> = Promise.resolve();
+  let queue: Promise<unknown> = Promise.resolve(), asked = 0;
+  let last: { turn?: number; opening: Promise<void> } | null = null;
   function inTurn<T>(job: () => Promise<T>): Promise<T> {
     const p = queue.then(job);
     queue = p.catch(() => undefined);
@@ -122,9 +130,32 @@ export function createPlayback(http: Http, store: Store, log: Log, login: Login,
   }
 
   return {
-    play: (request) => inTurn(() => open(request)),
+    play(request) {
+      const mine = ++asked;
+      const opening = inTurn(() => {
+        // While zapping, only the last one matters.
+        if (mine !== asked) throw new EngineError('overtaken', 'Another channel was asked for');
+        return open(request);
+      });
+      last = { turn: request.turn, opening: opening.then(() => undefined) };
+      last.opening.catch(() => undefined);
+      return opening;
+    },
+    async ahead(id) {
+      if (!st.live) return null;
+      const ch = await channels.one(id);
+      const manifest = st.live.manifest.replace('{id}', () => ch.mediaId);
+      return { manifest, type: st.live.type, fullHd: askFullHd(manifest, Date.now()) };
+    },
     stop: () => inTurn(closeSessions),
-    async licence(challenge) {
+    async licence(challenge, turn) {
+      if (turn !== undefined) {
+        // The two requests travel side by side, so this one may even come first.
+        for (let i = 0; i < 100 && (!last || (last.turn || 0) < turn); i++) await new Promise((ok) => setTimeout(ok, 10));
+        if (!last || last.turn !== turn) throw new EngineError('overtaken', 'Another channel was asked for');
+        await last.opening;
+        if (last.turn !== turn) throw new EngineError('overtaken', 'Another channel was asked for');
+      }
       const s = current;
       if (!s) throw new EngineError('noStream', 'No stream is open');
       const q = new URLSearchParams({ mediaId: s.mediaId, ownerUid: OWNER, sessionId: s.sessionId, enablelowlatency: 'false' });

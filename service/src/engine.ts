@@ -48,7 +48,7 @@ export function createEngine(o: Options): Engine {
   const net = createHttp(o.certs);
   const telekom = createTelekom(net, store, log, base);
   const login = createLogin(net, store, log, telekom, () => channels.forget());
-  const channels = createChannels(login, log);
+  const channels = createChannels(login, log, path.join(path.dirname(o.stateFile), 'channels.json'));
   const guide = createGuide(login, channels, log, path.join(path.dirname(o.stateFile), 'guide'));
   const playback = createPlayback(net, store, log, login, channels, base, o.amp || AMP);
   const account = createAccount(login, telekom), search = createSearch(login, channels, guide, log);
@@ -96,7 +96,8 @@ export function createEngine(o: Options): Engine {
       case 'POST /api/position': await positions.save(JSON.parse(await body()) as SavedPosition); return ok({});
       case 'POST /api/forget': await positions.forget((JSON.parse(await body()) as { id: string }).id); return ok({});
       case 'POST /api/stop': await playback.stop(); return ok({});
-      case 'POST /api/license': return send(res, 200, await playback.licence(await readBody(req)), 'application/octet-stream');
+      case 'GET /api/ahead': return ok(await playback.ahead(query.get('id') || ''));
+      case 'POST /api/license': return send(res, 200, await playback.licence(await readBody(req), query.has('turn') ? Number(query.get('turn')) : undefined), 'application/octet-stream');
       default: return send(res, 404, '{}');
     }
   }

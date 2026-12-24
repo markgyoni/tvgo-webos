@@ -1,5 +1,5 @@
 // What is on screen, and what the remote does while watching.
-import { batch, createMemo, createRoot, createSignal } from 'solid-js';
+import { batch, createEffect, createMemo, createRoot, createSignal, on } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import type { Channel, Position, Programme, Status } from '../../shared/api';
 import { api, leave, log, startService } from './api';
@@ -8,8 +8,8 @@ import type { Key } from './nav';
 import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { explain } from './player';
-import { lastChannel } from './settings';
-import { behind, current, hold, locked, paused, play, previous, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
+import { channelsNote, lastChannel } from './settings';
+import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
 export type Menu = 'channels' | 'guide' | 'continue' | 'search' | 'settings';
 export type Picker = 'audio' | 'subtitles' | 'sleep';
@@ -29,7 +29,13 @@ export const [status, setStatus] = createSignal<Status | null>(null);
 // A store, so that a changed channel or order redraws only what changed.
 const [store, setStore] = createStore<{ channels: Channel[] }>({ channels: [] });
 export const channels = (): Channel[] => store.channels;
-const setChannels = (list: Channel[]) => setStore('channels', reconcile(list, { key: 'id' }));
+function setChannels(list: Channel[]): void {
+  channelsNote.set(JSON.stringify(list));
+  setStore('channels', reconcile(list, { key: 'id' }));
+}
+function knownChannels(): Channel[] {
+  try { return JSON.parse(channelsNote.get() || '[]') as Channel[]; } catch (e) { return []; }
+}
 /** The category chosen in the channel list; empty for all. */
 export const [category, setCategory] = createSignal('');
 /** A short message, shown for a moment. */
@@ -116,35 +122,65 @@ export async function logout(): Promise<void> {
 
 function login(): void { batch(() => { setMenu(null); closeControls(); setLoggingIn(true); }); }
 
-/** Loads the channels and goes on with the last one. */
+/** Loads the channels and goes on with the last one, unless it plays already. */
 export async function enter(): Promise<void> {
   try {
     const s = await api.status();
-    if (!s.loggedIn) return login();
+    if (!s.loggedIn) {
+      if (current()) quit();
+      return login();
+    }
     const list = await api.channels();
     loadedAt = Date.now();
     void loadOnAir();
     loadPin();
-    batch(() => { setChannels(list); setLoggingIn(false); setProblem(null); });
+    batch(() => { setChannels(list); setLoggingIn(false); if (!current()) setProblem(null); });
+    const playing = current();
+    if (playing && list.some((c) => c.id === playing.id)) return;
+    if (playing) quit(); // no longer in the subscription
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
     const last = list.find((c) => c.id === lastChannel.get());
     if (last) play(last); else setMenu('channels');
   } catch (e) {
     const p = explain(e);
     log('start: ' + (e as Error).message);
-    batch(() => { setProblem({ ...p, retrying: !p.needLogin }); if (p.needLogin) login(); });
+    // A channel that is on its way tells of its own trouble.
+    batch(() => { if (!current() || p.needLogin) setProblem({ ...p, retrying: !p.needLogin }); if (p.needLogin) login(); });
     // The TV's network is often not up yet when it has just been turned on.
     if (!p.needLogin && !loggingIn()) setTimeout(enter, 5000);
   }
 }
 
 export async function begin(video: HTMLVideoElement): Promise<void> {
-  try { setStatus(await startService()); } catch (e) { return void setProblem({ text: 'errorService', kind: 'final', retrying: false }); }
+  const starting = startService();
+  starting.catch(() => undefined); // looked at below
   try { await startWatching(video, () => setBanner(true), login); } catch (e) {
     log('player: ' + (e as Error).message);
     return void setProblem({ ...explain(e), retrying: false });
   }
   startClock();
+  // The last channel starts as soon as the service is there, with the list as it was last.
+  const known = knownChannels(), last = known.find((c) => c.id === lastChannel.get());
+  if (last) { setChannels(known); play(last); }
+  // The rest keeps the service busy for most of a second, so the picture goes first.
+  const shown = !last ? Promise.resolve() : new Promise<void>((done) => {
+    setTimeout(done, 4000);
+    createRoot((dispose) => createEffect(() => { if (picture() || problem() || locked()) { done(); dispose(); } }));
+  });
+  try { setStatus(await starting); } catch (e) {
+    if (current()) quit();
+    return void setProblem({ text: 'errorService', kind: 'final', retrying: false });
+  }
+  if (status()!.loggedIn) await shown;
+  // Once a channel plays, the ones that may come next are looked up.
+  const likely = () => {
+    const list = channels(), at = list.findIndex((c) => c.id === current()?.id), before = previous();
+    if (at < 0 || list.length < 2 || !picture()) return;
+    [list[(at + 1) % list.length], list[(at - 1 + list.length) % list.length], list[(at + 2) % list.length], before].forEach((c) => { if (c) prepare(c); });
+  };
+  let soon = 0;
+  createRoot(() => createEffect(on([current, picture], () => { clearTimeout(soon); if (picture()) soon = window.setTimeout(likely, 300); })));
+  setInterval(likely, 4 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshChannels(); void loadOnAir(); } });
   await enter();
 }

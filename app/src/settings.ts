@@ -36,6 +36,9 @@ const note = (key: string) => ({
 });
 // The demo's key, so the last channel carries over.
 export const lastChannel = note('last');
+/** The channel list as it was last, and what the last channel's licence needed, for a fast start. */
+export const channelsNote = note('channels');
+export const keysNote = note('keys');
 export const remindersNote = note('reminders');
 /** Languages chosen last; empty subtitles mean off. */
 export const preferred = { audio: note('audio'), subtitles: note('subtitles') };

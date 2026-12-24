@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 
 /** What went wrong, as a word the app can translate. The message is for the log. */
 export type ErrorCode =
-  | 'notLoggedIn' | 'loginExpired' | 'badAddress' | 'network' | 'telekom' | 'vpn'
+  | 'overtaken' | 'notLoggedIn' | 'loginExpired' | 'badAddress' | 'network' | 'telekom' | 'vpn'
   | 'notSubscribed' | 'unknownChannel' | 'notInArchive' | 'noStream' | 'licence' | 'internal';
 
 export class EngineError extends Error {

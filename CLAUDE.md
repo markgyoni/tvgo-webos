@@ -15,6 +15,7 @@ Unofficial Magyar Telekom TV GO player for LG webOS TVs, used with the owner's o
 - `bash scripts/tv.sh install|launch|close|log`: the rooted TV, over SSH (override with `TV=` and `KEY=`), or a Developer Mode TV with `DEVICE=<ares name>`. `install` builds first and keeps the login.
 - `node scripts/shot.js out.png [keys…] [--eval code]`: presses keys on the rooted TV over DevTools (port 9998), then takes a screenshot.
 - `node scripts/zap.js [changes]`: changes channels fast on the rooted TV and measures memory before and after.
+- `node scripts/switch.js [changes] [first channel] [seconds on each] [--all]`: times every step of a channel change on the rooted TV, from the key to the moving picture.
 - `node scripts/smooth.js`: how fast the channel list and the guide open and answer to keys on the rooted TV.
 - `node scripts/soak.js [minutes]`: watches the app play on the rooted TV and reports every interruption.
 - `pnpm icons`: redraw the icons and start screen from `assets/icon.svg`.
@@ -31,7 +32,10 @@ Old Node and Chromium versions are downloaded to `~/.cache/tvgo-webos`. Packagin
 - Login: `loginPage.ts` opens a page on port 47913 only while the login screen shows. The user logs in on a phone or computer and pastes back the final address, which holds the refresh token.
 - Guide: `guide.ts` keeps Telekom's 3-hour blocks (1.5 MB each, slimmed down) in the service's `guide/` folder and uses old ones when Telekom can't be reached.
 - Favourites are set by channel number, the order by channel id. `move` reads the account's order again first, so that a stale list can't overwrite it.
-- Playing a channel: close open sessions, register the device, `roll` (returns the manifest), licence through `/api/license`, then beacons until stopped. Starts and stops wait for each other.
+- Playing a channel: close open sessions, register the device, `roll` (returns the manifest), licence through `/api/license` (at the same time), then beacons until stopped. Starts and stops wait for each other.
+- Speed of a channel change: `player.start` does everything at once. `api.ahead` guesses the manifest's address, so manifest, licence and the old stream's end overlap with Telekom's `roll`; the service closes the old session while the new one opens. After each start `state.ts` lets `player.prepare` look up the neighbours and the previous channel: only their manifest and first pieces, never a session or a licence.
+- `keys.ts` does the protection instead of Shaka: one Widevine module for the app's life, with licence requests made ready ahead. `manifest.ts` hides the protection from Shaka. A licence request carries the start's `turn`, so it can travel next to `/api/play`. Closing a Widevine session whose key is still played breaks the picture, so `keys.ts` keeps it until then.
+- Opening the app: Node alone needs about two seconds on the TV, so `index.html` asks for the service before `app.js` is read, and every call in `api.ts` waits for it. The last channel starts from remembered lists (`channelsNote` in the app, `channels.json` in the service); everything else waits for the first picture.
 - Programmes: a finished one is rolled as `VOD_STREAMING` and is a recording counted from zero; one still on is the live stream with an earlier `start`. `player.ts` turns both into times of the broadcast (`spot`, `seek`).
 - Watch positions: Telekom answers 200 but keeps nothing from about the first five minutes.
 - Parental lock: Telekom only checks the PIN; the app keeps to the age limit. Everything that plays goes through `attempt` in `watch.ts`, which asks `lock.ts`.

@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import { Channel } from '../../shared/api';
 import { Log } from './log';
 import { Login } from './login';
@@ -20,13 +21,15 @@ interface Own { at: number; favourites: string[]; order: string[] }
 export interface Channels {
   /** In the account's own order. */
   list(): Promise<Playable[]>;
+  /** One channel, without waiting for the account's order and favourites. */
+  one(id: string): Promise<Playable>;
   setFavourite(id: string, on: boolean): Promise<void>;
   /** Puts a channel before another one, or at the end. */
   move(id: string, before: string | null): Promise<void>;
   forget(): void;
 }
 
-const OWN_FRESH = 5 * 60 * 1000;
+const OWN_FRESH = 5 * 60 * 1000, KEPT = 30 * DAY;
 
 /** Sorts by the account's order; channels that it does not name go to the end, by number. */
 export function inOrder<T extends { id: string; number: number }>(list: T[], order: string[]): T[] {
@@ -34,12 +37,24 @@ export function inOrder<T extends { id: string; number: number }>(list: T[], ord
   return list.map((c) => ({ c, at: place(c) })).sort((x, y) => x.at - y.at || x.c.number - y.c.number).map((x) => x.c);
 }
 
-export function createChannels(login: Login, log: Log): Channels {
-  let cache: { at: number; list: Playable[] } | null = null;
+/** `file` keeps the subscription's channels, so that the last one can start before Telekom has answered. */
+export function createChannels(login: Login, log: Log, file: string): Channels {
+  let cache: { at: number; list: Playable[] } | null = null, asking: Promise<Playable[]> | null = null;
+  try { cache = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* first start */ }
   let own: Own | null = null;
 
   async function subscribed(): Promise<Playable[]> {
-    if (cache && Date.now() - cache.at < DAY / 2) return cache.list;
+    const age = cache ? Date.now() - cache.at : Infinity;
+    if (cache && age >= 0 && age < DAY / 2) return cache.list;
+    if (!asking) {
+      const mine: Promise<Playable[]> = asking = ask(() => asking === mine);
+      const over = () => { if (asking === mine) asking = null; };
+      mine.then(over, (e: Error) => { over(); log('channels: ' + e.message); });
+    }
+    return cache && age < KEPT ? cache.list : asking;
+  }
+  /** Asks Telekom. `current` is false once the account has changed. */
+  async function ask(current: () => boolean): Promise<Playable[]> {
     const a = await login.account();
     const d = await login.call<Subscriptions>('/epg/channel/subscriptions', 'EPG', 'SUBSCRIBED_CHANNELS',
       { channelMap_id: a.channelMap_id || '', includeVirtualChannels: 'false' });
@@ -55,7 +70,10 @@ export function createChannels(login: Login, log: Log): Channels {
       });
     });
     log(list.length + ' channels');
-    cache = { at: Date.now(), list };
+    if (current()) {
+      cache = { at: Date.now(), list };
+      try { fs.writeFileSync(file, JSON.stringify(cache)); } catch (e) { log('channels not kept: ' + (e as Error).message); }
+    }
     return list;
   }
 
@@ -88,11 +106,17 @@ export function createChannels(login: Login, log: Log): Channels {
   }
 
   return {
-    forget() { cache = null; own = null; },
+    forget() {
+      cache = null;
+      own = null;
+      asking = null;
+      try { fs.unlinkSync(file); } catch (e) { /* there was none */ }
+    },
     async list() {
       const list = await subscribed(), { favourites, order } = await personal();
       return inOrder(list, order).map((c) => Object.assign({}, c, { favourite: favourites.indexOf(c.id) >= 0 }));
     },
+    one: known,
     async setFavourite(id, on) {
       const c = await known(id);
       // Telekom takes the channel's number here, not its id.

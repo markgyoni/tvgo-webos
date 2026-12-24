@@ -99,6 +99,9 @@ async function attempt(): Promise<void> {
   } catch (e) { fail(explain(e)); }
 }
 
+/** Looks up what a channel's start needs, so that it starts faster. */
+export function prepare(channel: Channel): void { if (player && !document.hidden && channel.id !== current()?.id) player.prepare(channel); }
+
 /** Opens the current channel again, such as after a changed setting. */
 export function restart(): void {
   if (!current()) return;

@@ -1,5 +1,15 @@
 <!doctype html>
 <html lang="hu" data-theme="dark">
 <head><meta charset="utf-8"><title>TV GO Player</title></head>
-<body><div id="app"></div><script type="module" src="src/main.tsx"></script></body>
+<body><div id="app"></div>
+<script>
+// The service takes two seconds to start, so it is asked for before the app itself is read. See startService in api.ts.
+if (window.PalmServiceBridge) window.serviceStart = new Promise(function (done) {
+  var bridge = window.serviceBridge = new PalmServiceBridge(); // kept: the service runs while this subscription lives
+  bridge.onservicecallback = done;
+  bridge.call('luna://dev.markgyoni.tvgo.service/start', '{"subscribe":true}');
+  setTimeout(done, 15000, '{"errorText":"no answer"}');
+});
+</script>
+<script type="module" src="src/main.tsx"></script></body>
 </html>

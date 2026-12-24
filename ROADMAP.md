@@ -64,7 +64,8 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 **Stage 1: Solid player** (built; being tested)
 - [x] Info bar, audio and subtitle choice, last channel, sleep timer, clear error messages. The sleep timer closes the app: an app can't turn the TV off without root.
 - [x] Automatic recovery after a network drop. Tried on the G1 by blocking its internet for 24 and 45 seconds.
-- [ ] Recovery after standby and a changed encryption key: written, not yet seen on the TV.
+- [x] Standby, by the owner on 0.9.0. The protection was rewritten since (see stage 7), so it needs another look.
+- [ ] A changed encryption key: written, not yet seen on the TV.
 - [ ] Two hours without stopping. Put off until the end (stage 7) at the owner's request: run `node scripts/soak.js 120`.
 - *Done when:* it recovers from a pulled network connection and plays for 2 hours without stopping.
 
@@ -76,7 +77,7 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 **Stage 3: Channels** (done on the G1, 2026-12-24)
 - [x] Now and next with progress, favourites and channel order synced with your account, categories, radio.
 - [x] Live preview: the channel you watch goes on in a corner while you browse. It doesn't switch to the channel in focus, because each start takes 2 to 3 seconds and a stream session.
-- [ ] Favourites and order compared with Telekom's own app. Tried on the account from here: a change was saved, read back and restored.
+- [x] Favourites and order compared with Telekom's own app, by the owner.
 - *Done when:* the full list scrolls smoothly and favourites match Telekom's own app.
 
 **Stage 4: Programme guide** (done on the G1, 2026-12-24)
@@ -87,14 +88,14 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 **Stage 5: Catch-up** (built, 2026-12-24)
 - [x] Pause, rewind, start from the beginning, watch the last 7 days where Telekom allows it, continue watching. All tried on the G1, in 1080p.
 - [x] Positions are saved on the account, read back and removed. Telekom keeps none from the first five minutes or so.
-- [ ] A position seen in Telekom's own app, and the reverse.
+- [x] A position seen in Telekom's own app, and the reverse, by the owner.
 - *Done when:* a position saved here appears in Telekom's app, and the reverse.
 
 **Stage 6: Search, reminders and settings** (built, 2026-12-24)
 - [x] Guide search, reminders while the app is open, parental lock with your Telekom PIN, subtitle size, device list, logout.
 - [x] Search tried with Telekom on the G1, and the device list read.
-- [ ] The PIN with Telekom: the account has none, so the lock has only run against the stand-in.
-- [ ] The TV's own keyboard, and logging out with Telekom.
+- [x] The PIN with Telekom, the TV's own keyboard, and logging out, by the owner.
+- [ ] Subtitle size on a real channel: on 2026-12-24 none of the 172 channels' live streams had separate subtitles.
 - *Done when:* every setting survives a restart and locked programmes ask for the PIN everywhere.
 
 **Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
@@ -102,6 +103,11 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
 - [x] Full pass with the pointer only and with arrows only, in the Chromium of every webOS version.
 - [x] Check page.
 - [x] README with install steps for Developer Mode first, then for rooted TVs.
+- [x] Speed on the G1, 2026-12-24 (middle values):
+  - Channel change, key to moving picture: 1.9 s before, 1.3 s now (`node scripts/switch.js 12 5 3`). About 0.8 s of the rest is the TV's own decoder starting.
+  - Opening the app: picture after 5.9 s before, 4.5 s now; the channel's name after 4.8 s before, 0.8 s now. About 2 s is the TV starting Node.
+  - Channel list opens in 0.21 s before, 0.14 s now (`node scripts/smooth.js`).
+  - Tried and left out, because they gained nothing: fetching the first picture piece early, starting at the beginning of a piece.
 - [ ] Two hours of playing without interruption: `node scripts/soak.js 120`.
 - [ ] An evening of use, then 1.0.0 as the final `.ipk`.
 - *Done when:* all of it passes and you've used it for an evening.
