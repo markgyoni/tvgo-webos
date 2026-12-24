@@ -14,7 +14,7 @@ startFake().then((fake) => {
   if (process.argv.indexOf('--pin') >= 0) fake.pin = '1234';
   // "down" and "up" on the standard input take Telekom away and bring it back.
   process.stdin.on('data', (d) => { fake.down = /down\s*$/.test(String(d)); });
-  const stateFile = path.join(os.tmpdir(), `tvgo-fake-${process.pid}.json`);
+  const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tvgo-fake-')), 'state.json');
   if (process.argv.indexOf('--login') < 0) fs.writeFileSync(stateFile, JSON.stringify({ refresh_token: fake.refresh }));
   const engine = createEngine({ stateFile, certs: path.join(__dirname, '../service/certs'), print: true, base: fake.url, amp: fake.url + '/' });
   engine.start((e) => { if (e) { console.log(e.message); process.exit(1); } });

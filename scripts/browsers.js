@@ -2,7 +2,7 @@
 //   node scripts/browsers.js [chromium version…] [--only=watching|pointer|extras|recovery|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,12 +42,16 @@ async function openSimulator(b) {
     await wait(200);
     try { page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => /dist\/app\/index\.html/.test(t.url)); } catch { /* not yet */ }
   }
-  if (!page) { p.kill(); throw new Error('the Simulator did not open the app'); }
+  if (!page) { spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); throw new Error('the Simulator did not open the app'); }
   // It remembers the choices of the last run.
   return attach(b, page, async (send) => {
     await send('Runtime.evaluate', { expression: `localStorage.clear(); localStorage.setItem('language', 'hu')` });
     await send('Page.reload');
-  }, async () => { p.kill(); await wait(1000); });
+  }, async () => {
+    // It is several processes; ending the first leaves the others behind.
+    spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+    await wait(1000);
+  });
 }
 
 /** Talks to a page. `begin` opens the app in it, `end` closes the program. */
@@ -119,8 +123,9 @@ async function watch(b) {
     await p.until('what is on', `/\\d\\d:\\d\\d–/.test($text('.about .when')) && $text('.about .plot').includes('miről szól') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .bar').length + 1`);
     await p.shot('channels');
     // Favourites: on channel 3, which was not one.
-    await p.key('right'); await p.until('the favourite button', `document.activeElement.textContent === 'Kedvenc'`);
-    await p.key('ok'); await p.until('the star', `!!document.querySelector('.row[data-id="3"] .star') && document.activeElement.textContent === 'Nem kedvenc'`);
+    await p.key('right'); await p.until('the favourite button', `/^(Kedvenc|Nem kedvenc)$/.test(document.activeElement.textContent)`);
+    // Another browser may have been faster: they share one account.
+    if (await p.run(`document.activeElement.textContent === 'Kedvenc'`)) await p.key('ok'); await p.until('the star', `!!document.querySelector('.row[data-id="3"] .star') && document.activeElement.textContent === 'Nem kedvenc'`);
     // Moving, given up half-way: the browsers share one account, and the order is the others' too.
     await p.key('down'); await p.key('ok');
     await p.until('the row to move', `!!document.querySelector('.row.moved') && ` + row(3));

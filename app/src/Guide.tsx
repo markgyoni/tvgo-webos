@@ -4,7 +4,7 @@ import { Card } from './Card';
 import { BLOCK, type Cell, DAY, isLoaded, need, row } from './blocks';
 import { dayName, t } from './i18n';
 import { focusItem, type Key } from './nav';
-import { clock, episode, hour, loadOnAir } from './onair';
+import { clock, episode, hour, loadOnAir, setClock } from './onair';
 import { usePlot } from './plot';
 import { reminded } from './reminders';
 import { channels, watchLive } from './state';
@@ -24,6 +24,8 @@ export const guideKey = (key: Key): boolean => !!keys && keys(key);
 
 export function Guide() {
   let root!: HTMLDivElement;
+  // The clock may be 20 seconds behind, which matters when a programme has just begun.
+  setClock(Date.now());
   const oldest = midnight(Date.now()) - PAST * DAY, newest = midnight(Date.now()) + (AHEAD + 1) * DAY;
   const nowLeft = () => Math.floor(Date.now() / HALF) * HALF - HALF;
   const here = Math.max(0, channels().findIndex((c) => c.id === current()?.id));

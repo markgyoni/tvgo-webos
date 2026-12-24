@@ -1,8 +1,8 @@
 import qrcode from 'qrcode-generator';
-import { createResource, onCleanup, Show } from 'solid-js';
+import { createEffect, createResource, onCleanup, Show } from 'solid-js';
 import { api, leave } from './api';
 import { t } from './i18n';
-import { useLayer } from './nav';
+import { refocus, useLayer } from './nav';
 import { explain } from './player';
 import { enter, setChecking } from './state';
 import { setProblem } from './watch';
@@ -24,6 +24,8 @@ export function Login() {
   const [page] = createResource(async () => {
     try { return await api.loginPage(); } catch (e) { setProblem({ ...explain(e), retrying: false }); return undefined; }
   });
+  // The button comes with the code, after the screen itself.
+  createEffect(() => { if (page()) queueMicrotask(refocus); });
   let checking = false;
   const timer = setInterval(async () => {
     if (checking) return;
