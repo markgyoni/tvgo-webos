@@ -1,2 +1,2 @@
-{ "id": "dev.markgyoni.tvgo.service", "description": "TV GO demo background service",
-  "services": [ { "name": "dev.markgyoni.tvgo.service", "description": "TV GO demo background service" } ] }
+{ "id": "dev.markgyoni.tvgo.service", "description": "TV GO Player background service",
+  "services": [ { "name": "dev.markgyoni.tvgo.service", "description": "TV GO Player background service" } ] }

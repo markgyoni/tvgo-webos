@@ -23,6 +23,7 @@ One `.ipk` covers all of them, built for the oldest. Code checks for a feature, 
 ## Testing without the other TVs
 - **webOS 6:** everything, on your real TV.
 - **webOS 22–26, interface:** LG's free [Simulator](https://webostv.developer.lge.com/develop/tools/simulator-introduction) for each version, on this PC. It runs the same screens, themes, languages and key presses.
+- **Every version, interface, automatic:** `pnpm test:browsers` uses the built app in the Chromium of each webOS version (79 to 132). It is LG's engine without LG's own parts, so it adds to the Simulators rather than replacing them.
 - **webOS 22–26, service:** the engine's tests run on this PC in Node 8, 12, 16 and 20.
 - **What can't be tested:** the Simulator has no DRM, so real channels won't play there. I'll use sample data and an unprotected test stream instead.
 - **Encouraging sign:** AnyoneTv uses the same design (local service, Shaka, Widevine) and reports working on an LG C3 with webOS 26. That is a different provider, so Telekom's licences on newer TVs stay **unproven** until someone tries one.
@@ -37,7 +38,7 @@ One `.ipk` covers all of them, built for the oldest. Code checks for a feature, 
 ## Stack
 - **Interface: SolidJS 1.9 + TypeScript.** It updates only what changed on screen, which suits a TV. A trial build for Chromium 79 came to 12 KB. Solid 2 is out, but the stable Vite plugin only supports version 1.
 - **Build: Vite 8** for the app and **esbuild** for the service, both converting to what webOS 6 supports. The app ships as one plain script, because TVs load it from local files.
-- **Playback: Shaka Player 5.3.8**, the version already working on your TV.
+- **Playback: Shaka Player 5.3.8** (from npm, bundled), the version already working on your TV.
 - **Service: the demo's `core.js`**, split into TypeScript modules: login, channels, guide, playback, licence, proxy.
 - **Remote navigation: a small module of our own.** The library I looked at, Norigin, is mainly for React, and our screens are lists and grids.
 - **Styling: plain CSS with variables**, which makes the themes simple. **Tests: Vitest**, plus scripts that drive the real TV.
@@ -51,11 +52,12 @@ One `.ipk` covers all of them, built for the oldest. Code checks for a feature, 
 ## Stages
 Each stage ends with an install on your TV, a run on the Simulators, passing tests and a commit.
 
-**Stage 0: Foundation**
-- Set up the stack, tests, themes, both languages and remote navigation.
-- Keep the login when the app is updated.
-- Make the install, log and launch scripts work over Developer Mode as well as root.
-- Install the Simulators and set up the tests for every Node version.
+**Stage 0: Foundation** (nearly done)
+- [x] Set up the stack, tests, themes, both languages and remote navigation.
+- [x] Keep the login when the app is updated. Tried on the G1: an update leaves `state.json` alone; only removing the app deletes it.
+- [x] Set up the tests for every Node version.
+- [ ] Make the install, log and launch scripts work over Developer Mode as well as root. Written (`DEVICE=<name>`), but not tried on a Developer Mode TV.
+- [ ] Install the Simulators and open the app on each. Waiting for the owner to accept LG's SDK licence.
 - *Done when:* the new app does everything the demo does, in both themes and languages, and the interface opens on every Simulator.
 
 **Stage 1: Solid player**

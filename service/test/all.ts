@@ -1,0 +1,183 @@
+// The engine's tests, in plain Node so that they run on every version the TVs have.
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import { createEngine, Engine } from '../src/engine';
+import { mask } from '../src/log';
+import { texts } from '../src/loginPage';
+import { State } from '../src/state';
+import { Fake, startFake } from './fakeTelekom';
+
+// Each Node version gets its own ports, so that they can run at the same time.
+const PORT = Number(process.env.TEST_PORT || 47820), LOGIN_PORT = PORT + 1, HERE = 'http://127.0.0.1:' + PORT;
+interface Reply { status: number; headers: http.IncomingHttpHeaders; text: string; json: any }
+function call(url: string, body?: string, headers?: Record<string, string>): Promise<Reply> {
+  return new Promise((ok, no) => {
+    const m = url.match(/^http:\/\/([^:/]+):(\d+)(.*)$/)!;
+    const req = http.request({ hostname: m[1], port: m[2], path: m[3], agent: false, method: body === undefined ? 'GET' : 'POST', headers }, (r) => {
+      let text = '';
+      r.on('data', (c) => { text += c; });
+      r.on('end', () => { let json = null; try { json = JSON.parse(text); } catch (e) { /* not JSON */ } ok({ status: r.statusCode!, headers: r.headers, text, json }); });
+    });
+    req.on('error', no);
+    req.end(body);
+  });
+}
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+interface World { fake: Fake; engine: Engine; stateFile: string; logFile: string; state(): State; play(id: string): Promise<Reply> }
+const tests: [string, boolean, (w: World) => Promise<void>][] = [];
+const test = (name: string, loggedIn: boolean, run: (w: World) => Promise<void>) => tests.push([name, loggedIn, run]);
+
+test('masks tokens in the log', false, async () => {
+  const s = mask('x#access_token=abc&refresh_token=def&y=1 eyJa.eyJb.c-d');
+  assert.strictEqual(s, 'x#access_token=***&refresh_token=***&y=1 ***');
+});
+
+test('logs in through the page on the home network', false, async ({ fake, state, logFile }) => {
+  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, false);
+  const refused = await call(HERE + '/api/channels');
+  assert.strictEqual(refused.json.code, 'notLoggedIn');
+  assert.strictEqual(refused.json.needLogin, true);
+  const [page, same] = await Promise.all([call(HERE + '/api/login-page'), call(HERE + '/api/login-page')]);
+  assert.strictEqual(page.json.code, same.json.code);
+  const at = `http://127.0.0.1:${LOGIN_PORT}`, code: string = page.json.code, token = fake.refresh;
+  const send = (address: string, c: string) => call(at + '/login', `address=${encodeURIComponent(address)}&code=${c}`);
+  assert.ok((await call(at + '/')).text.indexOf(texts.hu.step1) > 0);
+  assert.ok((await call(at + '/', undefined, { 'Accept-Language': 'en-GB' })).text.indexOf(texts.en.step1) > 0);
+  assert.strictEqual((await send(token, '1')).status, 403);
+  assert.ok((await send('nothing here', code)).text.indexOf(texts.hu.badAddress) > 0);
+  assert.ok((await send('eyJold.eyJold.old', code)).text.indexOf(texts.hu.loginExpired) > 0);
+  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, false);
+  assert.strictEqual((await send(`https://x/robots.txt#access_token=x&refresh_token=${token}`, code)).status, 200);
+  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, true);
+  assert.strictEqual(state().refresh_token, fake.refresh, 'the new token is saved');
+  await assertRejects(call(at + '/'), 'the login page closes');
+  assert.strictEqual(fs.readFileSync(logFile, 'utf8').indexOf('eyJ'), -1, 'no token in the log');
+});
+
+test('locks the login page after ten wrong codes', false, async () => {
+  const code: string = (await call(HERE + '/api/login-page')).json.code;
+  for (let i = 0; i < 10; i++) await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=1');
+  assert.ok((await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=' + code)).text.indexOf(texts.hu.locked) > 0);
+});
+
+test('uses each refresh token once', true, async ({ fake, state }) => {
+  await Promise.all([call(HERE + '/api/channels'), call(HERE + '/api/channels'), call(HERE + '/api/channels')]);
+  assert.strictEqual(fake.seen.renewals.length, 1);
+  assert.strictEqual(state().refresh_token, fake.refresh);
+});
+
+test('lists channels in order, without the internal ids', true, async () => {
+  const list = (await call(HERE + '/api/channels')).json;
+  assert.strictEqual(list.length, 60);
+  assert.deepStrictEqual(Object.keys(list[0]).sort(), ['adult', 'id', 'logo', 'name', 'number', 'radio']);
+  assert.strictEqual(list[0].number, 1);
+  assert.strictEqual(list[59].radio, true);
+});
+
+test('renews a token that Telekom refuses early', true, async ({ fake }) => {
+  await call(HERE + '/api/channels');
+  await call(HERE + '/api/channels');
+  fake.once['/bff/user/account'] = { status: 401, body: {} };
+  assert.strictEqual((await call(HERE + '/api/channels')).status, 200);
+});
+
+test('plays, gets a licence and closes the session', true, async ({ fake, state, play }) => {
+  assert.strictEqual((await call(HERE + '/api/license', 'x')).json.code, 'noStream');
+  const r = await play('3');
+  assert.strictEqual(r.json.type, 'dash');
+  assert.ok(/angel-one\/dash\.mpd$/.test(r.json.manifest));
+  assert.strictEqual(state().sessions!.length, 1);
+  assert.strictEqual((await call(HERE + '/api/license', 'challenge-challenge')).text, 'licence:challenge-challenge');
+  await play('4');
+  assert.strictEqual(fake.seen.open.length, 1, 'the first one was closed');
+  assert.strictEqual(fake.seen.registrations, 1);
+  await call(HERE + '/api/stop', '{}');
+  assert.deepStrictEqual(fake.seen.open, []);
+  assert.deepStrictEqual(state().sessions, []);
+});
+
+test('a stop during a start leaves no session open', true, async ({ fake, play }) => {
+  await call(HERE + '/api/channels');
+  fake.slowRoll = 150;
+  const starting = play('3');
+  await wait(80);
+  await call(HERE + '/api/stop', '{}');
+  await starting;
+  assert.deepStrictEqual(fake.seen.open, []);
+});
+
+test('closes what an earlier run left open', true, async ({ fake, engine, play }) => {
+  await play('3');
+  const left = fake.seen.open[0];
+  await play('3');
+  assert.ok(fake.seen.open.indexOf(left!) < 0);
+  await engine.stop();
+  assert.deepStrictEqual(fake.seen.open, []);
+});
+
+test('re-adds a device that was dropped', true, async ({ fake, play }) => {
+  await play('3');
+  const before = fake.seen.accounts;
+  fake.once['/v1/client/roll'] = { body: { result: 'failure', response: { code: '3008', message: 'gone' } } };
+  assert.strictEqual((await play('5')).status, 200);
+  assert.strictEqual(fake.seen.accounts, before + 1);
+  assert.strictEqual(fake.seen.registrations, 2);
+});
+
+test('names the errors the app can explain', true, async ({ fake, play }) => {
+  const roll = (code: string) => { fake.once['/v1/client/roll'] = { body: { result: 'failure', response: { code, message: 'no' } } }; };
+  roll('7027'); assert.strictEqual((await play('3')).json.code, 'vpn');
+  roll('3097'); assert.strictEqual((await play('3')).json.code, 'notSubscribed');
+  roll('1'); assert.strictEqual((await play('3')).json.code, 'telekom');
+  assert.strictEqual((await play('none')).json.code, 'unknownChannel');
+  fake.once['/v1/client/get-widevine-license'] = { status: 500, body: '<code>12</code><message>no key</message>' };
+  await play('3');
+  const refused = await call(HERE + '/api/license', 'challenge-challenge');
+  assert.strictEqual(refused.status, 403);
+  assert.strictEqual(refused.json.code, 'licence');
+});
+
+test('passes media through', false, async ({ fake }) => {
+  const host = fake.url.replace('http://', '');
+  const r = await call(`${HERE}/p/http/${host}/media/segment?a=b`, undefined, { Range: 'bytes=0-9' });
+  assert.strictEqual(r.status, 206);
+  assert.strictEqual(r.text, 'segment?a=b');
+  assert.strictEqual(r.headers['access-control-allow-origin'], '*');
+  assert.strictEqual(fake.seen.range, 'bytes=0-9');
+  assert.strictEqual((await call(`${HERE}/p/http/${host}/media/moved`)).headers.location, `/p/http/${host}/media/segment?x=1`);
+  assert.strictEqual((await call(`${HERE}/p/http/127.0.0.1:9/x`)).status, 502);
+  for (let i = 0; i < 30; i++) assert.strictEqual((await call(`${HERE}/p/http/${host}/media/segment`)).text, 'segment');
+});
+
+async function assertRejects(p: Promise<unknown>, what: string): Promise<void> {
+  let failed = false;
+  try { await p; } catch (e) { failed = true; }
+  assert.ok(failed, what);
+}
+
+(async () => {
+  let failures = 0;
+  for (const [name, loggedIn, run] of tests) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvgo-test-')), stateFile = path.join(dir, 'state.json'), logFile = path.join(dir, 'log.txt');
+    const fake = await startFake();
+    if (loggedIn) fs.writeFileSync(stateFile, JSON.stringify({ refresh_token: fake.refresh }));
+    const engine = createEngine({ stateFile, logFile, certs: path.join(__dirname, '../service/certs'), port: PORT, loginPort: LOGIN_PORT, base: fake.url, amp: fake.url + '/' });
+    await new Promise<void>((ok, no) => engine.start((e) => (e ? no(e) : ok())));
+    try {
+      await run({ fake, engine, stateFile, logFile, state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')), play: (id) => call(HERE + '/api/play', JSON.stringify({ id })) });
+    } catch (e) {
+      failures++;
+      console.log(`  FAILED ${name}\n${(e as Error).stack}`);
+    }
+    await engine.end();
+    fake.stop();
+    fs.readdirSync(dir).forEach((f) => fs.unlinkSync(path.join(dir, f)));
+    fs.rmdirSync(dir);
+  }
+  console.log(`node ${process.version}: ${tests.length - failures} of ${tests.length} passed`);
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.log(e); process.exit(1); });

@@ -1,0 +1,15 @@
+{
+  "id": "dev.markgyoni.tvgo",
+  "version": "0.0.0",
+  "vendor": "markgyoni",
+  "type": "web",
+  "main": "index.html",
+  "title": "TV GO Player",
+  "icon": "icon.png",
+  "largeIcon": "icon-large.png",
+  "splashBackground": "splash.png",
+  "bgColor": "#131217",
+  "iconColor": "#131217",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

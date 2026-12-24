@@ -1,12 +1,5 @@
 <!doctype html>
-<html lang="hu"><head><meta charset="utf-8"><title>TV GO demo</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<video id="video" autoplay></video>
-<div id="login" class="hidden"><h1>TV GO demo</h1>
-  <p>Open this address on your phone or computer, on the same network:</p><div id="address"></div>
-  <p>Code: <b id="code"></b></p><div id="qr"></div></div>
-<div id="list" class="hidden"><div id="rows"></div></div>
-<div id="banner" class="hidden"><img id="blogo" alt=""><span id="bname"></span><span id="binfo"></span></div>
-<div id="message" class="hidden"></div>
-<script src="lib/shaka-player.dash.js"></script><script src="lib/qrcode.js"></script><script src="app.js"></script>
-</body></html>
+<html lang="hu" data-theme="dark">
+<head><meta charset="utf-8"><title>TV GO Player</title></head>
+<body><div id="app"></div><script type="module" src="src/main.tsx"></script></body>
+</html>

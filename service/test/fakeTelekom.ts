@@ -1,0 +1,103 @@
+// A stand-in for Telekom's servers: enough of the protocol to log in, list channels and open streams.
+import * as http from 'http';
+import { URL, URLSearchParams } from 'url';
+import { sendStream } from './stream';
+
+const NAMES = ['Első', 'Hírek', 'Sport', 'Film', 'Mese', 'Zene', 'Tudomány', 'Utazás', 'Konyha', 'Történelem', 'Természet', 'Klasszikus'];
+const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
+
+export interface Fake {
+  url: string;
+  /** What happened, for the tests to look at. */
+  seen: { renewals: string[]; open: string[]; beacons: number; registrations: number; accounts: number; range?: string };
+  /** The refresh token that works next. */
+  refresh: string;
+  /** Answers to give once, by path. */
+  once: Record<string, { status?: number; body: unknown }>;
+  /** Milliseconds that opening a stream takes. */
+  slowRoll: number;
+  stop(): void;
+}
+
+export function startFake(port = 0): Promise<Fake> {
+  let serial = 1, access = '';
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0 }, refresh: jwt('refresh1'), once: {}, slowRoll: 0, stop: () => server.close() };
+
+  const server = http.createServer((req, res) => {
+    const u = new URL((req.url || '/').replace(/^\/+/, '/'), fake.url), q = u.searchParams, path = u.pathname;
+    const json = (body: unknown, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    const amp = (response: unknown) => json({ result: 'success', response });
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const once = fake.once[path];
+      if (once) { delete fake.once[path]; return json(once.body, once.status); }
+      if (path.indexOf('/bff/user') === 0 || path.indexOf('/bff/epg') === 0) {
+        if (req.headers.bff_token !== access) return json({ message: 'token expired' }, 401);
+      }
+      if (path.indexOf('/v1/') === 0 && req.headers.authorizationtoken !== access) return json({ result: 'failure', response: { code: 401, message: 'token' } });
+      switch (path) {
+        case '/epg':
+          res.writeHead(200, { 'Set-Cookie': ['deviceId=device-1; Path=/', 'sessionId=session-1; Path=/'] });
+          return res.end(`<script>window.APP_CONSTANTS = ${JSON.stringify({ BFF_BASE_URL: fake.url + '/bff', NATCO_KEY: 'n', CMS_CONFIGURATION_API_KEY: 'k', APP_VERSION: '9.9' })}</script>`);
+        case '/bff/tenant/config':
+          return json({ login_url: fake.url + '/login?redirect=${redirectUri}', refresh_login_url: fake.url + '/refresh/sts_slot?token=${refreshToken}&amp;redirect=${redirectUri}' });
+        case '/login': // what Telekom's own login page does once the password is right
+          res.writeHead(302, { Location: `${q.get('redirect')}#access_token=x&refresh_token=${fake.refresh}` });
+          return res.end();
+        case '/robots.txt': return res.end('User-agent: *');
+        case '/refresh/Green': {
+          const given = q.get('token') || '';
+          fake.seen.renewals.push(given);
+          if (given !== fake.refresh) return res.end('login form');
+          serial++;
+          access = jwt('access' + serial);
+          fake.refresh = jwt('refresh' + serial);
+          res.writeHead(302, { Location: `${q.get('redirect')}#` + new URLSearchParams({ access_token: access, refresh_token: fake.refresh, expires_in: '3600' }) });
+          return res.end();
+        }
+        case '/bff/user/account':
+          fake.seen.accounts++;
+          return json({ account_id: 'a', user_id: 'u', channelMap_id: '7', account_type: 'Családi' });
+        case '/bff/epg/channel/subscriptions': {
+          const channels: unknown[] = [], serviceCollection_service_map: Record<string, unknown> = {}, services_map: Record<string, unknown> = {};
+          for (let i = 60; i > 0; i--) {
+            const name = NAMES[(i - 1) % NAMES.length]! + (i > NAMES.length ? ' ' + Math.ceil(i / NAMES.length) : '');
+            channels.push({ service_collection_id: i, title: name, channel_number: i, is_audio: i > 55, channel_logo: `${fake.url}/logo/${i}.svg` });
+            serviceCollection_service_map[i] = { service_ids: ['s' + i] };
+            services_map['s' + i] = { media_id: 'm' + i };
+          }
+          channels.push({ service_collection_id: 99, type: 'synthetic', title: 'Not a channel' });
+          return json({ channels, serviceCollection_service_map, services_map });
+        }
+        case '/v1/client/registrations': fake.seen.registrations++; return amp({});
+        case '/v1/client/roll':
+          return void setTimeout(() => {
+            fake.seen.open.push(q.get('sessionId')!);
+            amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd', package_type: 'DASH', beacon_interval: 240 });
+          }, fake.slowRoll);
+        case '/v1/client/beacons':
+          fake.seen.beacons++;
+          if (JSON.parse(Buffer.concat(parts).toString()).beacon.complete) fake.seen.open = fake.seen.open.filter((s) => s !== q.get('sessionId'));
+          return amp({});
+        case '/v1/client/get-widevine-license': return res.end(Buffer.concat([Buffer.from('licence:'), Buffer.concat(parts)]));
+        case '/media/moved': res.writeHead(302, { Location: '/media/segment?x=1' }); return res.end();
+        case '/media/segment':
+          fake.seen.range = req.headers.range;
+          res.writeHead(req.headers.range ? 206 : 200, { 'Content-Type': 'video/mp4' });
+          return res.end('segment' + u.search);
+        default: {
+          if (path.indexOf('/angel-one/') === 0) return sendStream(path.slice(11), req, res);
+          const logo = path.match(/^\/logo\/(\d+)\.svg$/);
+          if (!logo) { res.writeHead(404); return res.end(); }
+          res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+          return res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><rect width="200" height="120" rx="24" fill="hsl(${Number(logo[1]) * 47 % 360},55%,45%)"/></svg>`);
+        }
+      }
+    });
+  });
+  return new Promise((ok) => server.listen(port, '127.0.0.1', () => {
+    fake.url = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+    ok(fake);
+  }));
+}

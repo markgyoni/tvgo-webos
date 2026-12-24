@@ -1,3 +1,0 @@
-{ "id": "dev.markgyoni.tvgo", "version": "0.1.0", "vendor": "markgyoni", "type": "web", "main": "index.html",
-  "title": "TV GO demo", "icon": "icon.png", "largeIcon": "icon-large.png", "bgColor": "#000000",
-  "resolution": "1920x1080", "disableBackHistoryAPI": true, "iconColor": "#e20074" }

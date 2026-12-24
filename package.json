@@ -1,0 +1,32 @@
+{
+  "name": "tvgo-webos",
+  "version": "0.2.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:service": "node scripts/build.js --service-only && node dist/test/fake.cjs",
+    "build": "node scripts/build.js",
+    "check": "tsc -p app && tsc -p service && vitest run && pnpm build && node scripts/compat.js && node scripts/nodes.js",
+    "test": "vitest run",
+    "test:nodes": "node scripts/build.js --service-only && node scripts/nodes.js",
+    "test:browsers": "node scripts/build.js && node scripts/browsers.js",
+    "icons": "node scripts/icons.js"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "^22.20.8",
+    "acorn": "8.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4",
+    "shaka-player": "5.3.8",
+    "solid-js": "1.9.21"
+  }
+}

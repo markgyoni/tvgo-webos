@@ -1,0 +1,142 @@
+// Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
+//   node scripts/browsers.js [chromium version…]     screenshots go to dist/shots/
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { BROWSERS, browser } from './browser-versions.js';
+
+const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), shots = join(root, 'dist', 'shots');
+const KEY = { ok: 13, back: 461, left: 37, up: 38, right: 39, down: 40, channelUp: 33 };
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+mkdirSync(shots, { recursive: true });
+
+async function open(b, lang) {
+  const profile = mkdtempSync(join(tmpdir(), 'tvgo-browser-'));
+  const p = spawn(await browser(b), ['--headless', '--disable-gpu', '--mute-audio', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--window-size=1920,1080', '--lang=' + lang,
+    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+  let port;
+  for (let i = 0; i < 100 && !port; i++) { await wait(100); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
+  if (!port) throw new Error('browser did not start');
+  const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  let id = 0;
+  const pending = new Map(), errors = [];
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) { const [ok, no] = pending.get(d.id); pending.delete(d.id); if (d.error) no(new Error(d.error.message)); else ok(d.result); }
+    if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+    if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value || a.description).join(' '));
+  };
+  const send = (method, params = {}) => new Promise((ok, no) => { pending.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(expression + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  };
+  await send('Runtime.enable');
+  await send('Page.enable');
+  // Chromium 79 has no "?.".
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.$text = (s, from) => { const e = (from || document).querySelector(s); return e ? e.textContent : ''; }` });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: pathToFileURL(join(root, 'dist/app/index.html')).href });
+  return {
+    run, errors,
+    async key(name) {
+      const windowsVirtualKeyCode = KEY[name] ?? 48 + Number(name);
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode });
+    },
+    async until(what, expression, ms = 10000) {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await run(expression)) return;
+      throw new Error(`waited for: ${what}. Screen says: ${(await run('document.body.innerText')).slice(0, 200)}`);
+    },
+    async shot(name) { writeFileSync(join(shots, `${b.chromium}-${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
+    async close() {
+      const gone = new Promise((ok) => p.on('exit', ok));
+      send('Browser.close').catch(() => undefined); // no answer: it is gone
+      await Promise.race([gone, wait(3000)]);
+      p.kill();
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows still holds a file; it is in the temp folder */ }
+    },
+  };
+}
+
+const focus = (selector) => `!!document.activeElement.closest(${JSON.stringify(selector)})`;
+const row = (n) => `$text('.number', document.activeElement) === '${n}'`;
+const body = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+
+async function watch(b) {
+  const p = await open(b, 'hu');
+  try {
+    await p.until('60 channels', `document.querySelectorAll('.row').length === 60`);
+    await p.until('focus on the first channel', row(1));
+    await p.key('down'); await p.key('down'); await p.key('down'); await p.key('up');
+    await p.until('focus on the third channel', row(3));
+    await p.shot('channels');
+    await p.key('ok');
+    await p.until('the menu to close', `!document.querySelector('.menu')`);
+    await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
+    await p.until('the banner with the picture size', `/\\d+×\\d+/.test($text('.banner'))`);
+    await p.shot('playing');
+    await p.key('channelUp');
+    await p.until('the next channel', `$text('.banner .number') === '4'`);
+    await p.key('4'); await p.key('2');
+    await p.until('the typed number', `$text('.typed') === '42'`);
+    await p.until('channel 42', `$text('.banner .number') === '42'`);
+    await p.key('ok');
+    await p.until('the list at the current channel', row(42));
+    await p.until('the focused row to be in view', `(() => { const r = document.activeElement.getBoundingClientRect(); return r.top > 300 && r.bottom < 780; })()`);
+    await p.key('left'); await p.until('the rail', focus('.rail'));
+    await p.key('right'); await p.until('the row used last', row(42));
+    await p.key('left'); await p.key('down'); await p.key('ok');
+    await p.until('settings', body('Megjelenés'));
+    await p.key('right'); await p.until('a theme button', focus('.choices'));
+    await p.shot('settings-dark-hu');
+    await p.key('left'); await p.key('right'); await p.key('right');
+    await p.key('ok'); await p.until('the light theme', `document.documentElement.dataset.theme === 'light'`);
+    await p.key('down'); await p.key('ok');
+    await p.until('English', body('Appearance'));
+    await p.shot('settings-light-en');
+    const cut = await p.run(`[...document.querySelectorAll('button,h1,h2,p')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent).join()`);
+    if (cut) throw new Error('text does not fit: ' + cut);
+    await p.key('back'); await p.until('the channels', `!!document.querySelector('.row')`);
+    await p.shot('channels-light');
+    await p.key('back'); await p.until('the picture', `!document.querySelector('.menu')`);
+    await p.run(`location.reload()`);
+    await p.until('the choices to be remembered', `!!document.body && document.documentElement.dataset.theme === 'light' && document.documentElement.lang === 'en'`);
+    await p.until('the last channel to start by itself', `$text('.banner .number') === '42'`);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
+async function login(b) {
+  const p = await open(b, b.chromium === 87 ? 'hu' : 'en');
+  try {
+    await p.until('the login code', `/^\\d{6}$/.test($text('.code'))`);
+    await p.run(`localStorage.setItem('language', 'hu')`);
+    await p.shot('login');
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-login').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
+async function withService(args, job) {
+  const s = spawn(process.execPath, [join(root, 'dist/test/fake.cjs'), ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  s.stdout.on('data', (d) => { out += d; });
+  for (let i = 0; i < 50 && !out.includes(' on, node'); i++) await wait(100);
+  if (s.exitCode !== null) throw new Error('the service did not start; is another one running?\n' + out);
+  try { return await job(); } finally { s.kill(); writeFileSync(join(root, 'dist', `service${args.join('')}.log`), out); }
+}
+
+const only = process.argv.slice(2).map(Number), chosen = BROWSERS.filter((b) => !only.length || only.includes(b.chromium));
+let failed = false;
+const all = (name, job) => Promise.all(chosen.map(async (b) => {
+  try { await job(b); console.log(`ok      ${b.tv} (Chromium ${b.chromium}) ${name}`); } catch (e) { failed = true; console.log(`FAILED  ${b.tv} (Chromium ${b.chromium}) ${name}: ${e.message}`); }
+}));
+// Together: they share one service, but each plays by itself.
+await withService([], () => all('watching', watch));
+await withService(['--login'], () => all('login', login));
+process.exit(failed ? 1 : 0);
