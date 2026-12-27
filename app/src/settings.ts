@@ -4,6 +4,8 @@ import { FORMAT, type Saved, upgrade } from '../../shared/settingsFile';
 import { log } from './api';
 import { type Accent, type Hsl, hslOf, PRESETS, RANGE, type Theme } from './colours';
 
+import type { Wish } from './languages';
+
 export type Language = 'hu' | 'en';
 
 let failed = false;
@@ -126,6 +128,9 @@ export const remindersNote = note('reminders');
 export const seriesNote = note('series');
 /** Ids of the channels that the viewer has hidden. */
 export const hiddenNote = note('hidden');
+/** The languages to switch to by themselves. */
+export const [audioWish, setAudioWish] = remembered<Wish>('audioWish', ['last', 'hu', 'en'], 'last', 'audioWish');
+export const [subtitleWish, setSubtitleWish] = remembered<Wish>('subtitleWish', ['last', 'hu', 'en'], 'last', 'subtitleWish');
 /** Languages chosen last; empty subtitles mean off. */
 export const preferred = { audio: note('audio'), subtitles: note('subtitles') };
 const isLanguage = (v: string) => /^[a-zA-Z0-9-]{0,20}$/.test(v);

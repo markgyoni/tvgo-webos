@@ -19,7 +19,7 @@ const MINE = { theme: 'light', accent: 'custom', custom: '10,50,50', lockAge: '1
 test('what one TV exports, another one takes over', async () => {
   const file = writeFile((await start({ ...MINE, last: '7', keys: '["k"]', reminders: '[1]', channels: '[]', hasPin: 'yes' })).exported());
   // Neither what is on the account nor what belongs to this TV alone.
-  for (const key of ['last', 'keys', 'reminders', 'channels', 'hasPin']) expect(file).not.toContain(`"${key}"`);
+  for (const key of ['last', 'keys', 'reminders', 'channels', 'hasPin']) expect(file).not.toContain(`"${key}":`);
   const other = await start({}), read = readFile(file);
   if ('problem' in read) throw new Error(read.problem);
   const keys = other.changes(read.settings)!;

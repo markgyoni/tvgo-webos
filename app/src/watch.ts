@@ -1,12 +1,12 @@
 // Watching a channel: starting it, going on after trouble, and the sleep timer.
-import { batch, createSignal } from 'solid-js';
+import { batch, createEffect, createRoot, createSignal, on } from 'solid-js';
 import type { Channel, Programme } from '../../shared/api';
 import { api, log } from './api';
 import { canLock, isLocked, open } from './lock';
 import { airing, clock, loadOnAir } from './onair';
 import { createPlayer, explain, type Player, type Spot, type Track, type Tracks } from './player';
 import { type Problem, retryDelay, Watchdog } from './recover';
-import { lastChannel } from './settings';
+import { audioWish, lastChannel, subtitleWish } from './settings';
 
 const SETTLED = 60000; // this long without trouble, and earlier failures no longer count
 const STILL = 4000; // a picture standing still this long needs an explanation
@@ -207,8 +207,20 @@ function awaitTrack(kind: keyof typeof choices, there: Promise<void>): void {
   const over = () => { if (mine === choices[kind]) setArriving({ ...arriving(), [kind]: false }); };
   there.then(over, over);
 }
-export function chooseAudio(track: Track): void { awaitTrack('audio', player!.chooseAudio(track.id)); }
-export function chooseSubtitles(track: Track | null): void { awaitTrack('subtitles', player!.chooseSubtitles(track && track.id)); }
+export function chooseAudio(track: Track): void { awaitTrack('audio', player!.chooseAudio(track.id, true)); }
+export function chooseSubtitles(track: Track | null): void { awaitTrack('subtitles', player!.chooseSubtitles(track && track.id, true)); }
+/** Goes over to the languages that the settings ask for, also when a programme brings them later. */
+function followWishes(changed?: 'audio' | 'subtitles'): void {
+  if (!player) return;
+  const { audio, subtitles } = player.wished(changed);
+  if (!running) return;
+  if (audio) awaitTrack('audio', player.chooseAudio(audio.id, false));
+  if (subtitles) awaitTrack('subtitles', player.chooseSubtitles(subtitles.id, false));
+}
+createRoot(() => {
+  createEffect(on(audioWish, () => followWishes('audio'), { defer: true }));
+  createEffect(on(subtitleWish, () => followWishes('subtitles'), { defer: true }));
+});
 export function sleepIn(minutes: number | null): void { batch(() => { setNow(Date.now()); setSleepAt(minutes === null ? null : Date.now() + minutes * MINUTE); }); }
 /** The last minute, when any key keeps the TV on. */
 export const sleepSoon = (): boolean => { const at = sleepAt(); return at !== null && at - now() <= MINUTE; };
@@ -239,6 +251,7 @@ export async function startWatching(video: HTMLVideoElement, captions: HTMLEleme
     if (!player) return;
     setTracks(player.tracks());
     if (running) setPicture(player.size());
+    followWishes();
   } });
 
   const watchdog = new Watchdog();

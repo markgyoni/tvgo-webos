@@ -181,9 +181,24 @@ async function extras(b) {
     await p.key('left'); await p.key('down'); await p.key('ok');
     await p.until('the settings', body('Parental lock'));
     const part = (name, holds) => p.run(`[...document.querySelectorAll('.categories button')].find((x) => x.textContent === '${name}').click()`).then(() => p.until(name, body(holds)));
-    await p.key('right'); await p.key('down'); await p.until('the second part', body('Subtitle size')); await p.key('right'); await p.key('right'); await p.key('right'); await p.key('ok');
+    await p.key('right'); await p.key('down'); await p.until('the second part', body('Subtitle size')); await p.key('right'); await p.key('down'); await p.key('down'); await p.key('right'); await p.key('right'); await p.key('ok');
     await p.until('large subtitles', `document.documentElement.dataset.subtitles === 'large'`);
+    // The language to go over to by itself: at once, and on the next channel. The size is chosen, so the languages are above it.
+    const option = (title, name) => p.run(`{ const b = [...[...document.querySelectorAll('.settings section')].find((x) => x.querySelector('h2').textContent === '${title}').querySelectorAll('button')].find((x) => x.textContent === '${name}'); b.focus(); b.click(); }`);
+    const playing = (kind, name) => `[...document.querySelectorAll('.controls button')].some((x) => x.textContent.startsWith('${kind}${name}'))`;
     await p.shot('settings-playback');
+    await option('Audio language', 'Hungarian'); await option('Subtitle language', 'English');
+    await p.click('video'); await p.until('the picture again', `!document.querySelector('.menu')`); await p.key('ok');
+    await p.until('English subtitles by themselves', playing('Subtitles', 'English'));
+    await p.click('.controls button', 'Audio'); await p.click('.choicelist button', 'French'); await p.until('French', playing('Audio', 'French'));
+    await p.key('back'); await p.key('up'); await p.until('the menu', `!!document.querySelector('.menu')`); await p.click('.rail button', 'Settings'); await p.click('.categories button', 'Playback');
+    await p.until('the languages', body('Audio language'));
+    await option('Audio language', 'English'); await p.until('the setting', `localStorage.getItem('audioWish') === 'en'`);
+    await p.click('video'); await p.until('the picture again', `!document.querySelector('.menu')`); await p.key('ok');
+    await p.until('English instead of what was chosen before', playing('Audio', 'English'));
+    await p.key('back'); await p.key('up'); await p.until('the menu', `!!document.querySelector('.menu')`); await p.click('.rail button', 'Settings'); await p.click('.categories button', 'Playback');
+    await p.until('the languages', body('Audio language'));
+    await option('Audio language', 'Last chosen'); await option('Subtitle language', 'Last chosen');
     // The app's colour: a preset, and the viewer's own.
     const accent = `document.documentElement.style.getPropertyValue('--accent')`, pressed = (name) => p.run(`{ const b = [...document.querySelectorAll('.settings button')].find((x) => x.textContent === '${name}'); b.focus(); b.click(); }`);
     await part('Appearance', 'Orange'); await pressed('Blue'); await p.until('blue', `${accent} === '#3a6f9e'`); await pressed('Magenta'); await p.until('magenta', `${accent} === '#e20074' && getComputedStyle(document.activeElement).backgroundColor === 'rgb(226, 0, 116)'`);

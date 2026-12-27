@@ -16,7 +16,7 @@ test('no screen holds a text of its own', () => {
   for (const f of files) {
     const found = readFileSync(f, 'utf8').match(/>[^<>{}=;()&|]*\p{L}{2,}[^<>{}=;()&|]*<\/|(?:aria-label|title|alt|placeholder)="[^"]*\p{L}[^"]*"/gu) || [];
     // <Choice title="…"> takes the name of a text, which the type checks.
-    expect(found.filter((x) => !/^title="(theme|accent|language|subtitleSize|startIn|pairs|ads|bannerTime|lockAge|lockUnrated)"$/.test(x)), f).toEqual([]);
+    expect(found.filter((x) => !/^title="(theme|accent|language|audioWish|subtitleWish|subtitleSize|startIn|pairs|ads|bannerTime|lockAge|lockUnrated)"$/.test(x)), f).toEqual([]);
   }
 });
 

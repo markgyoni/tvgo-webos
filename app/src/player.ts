@@ -6,7 +6,8 @@ import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
 import { createKeys, psshIn } from './keys';
 import { firstPieces, simple } from './manifest';
-import { keysNote, preferred, subtitleSize } from './settings';
+import { audioOrder, best, codesOf, subtitleLanguage } from './languages';
+import { audioWish, keysNote, preferred, subtitleSize, subtitleWish } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
 const RECOVERABLE = 1; // Shaka: it tries again by itself
@@ -35,10 +36,12 @@ export interface Player {
   pause(): void;
   resume(): void;
   tracks(): Tracks;
-  /** Resolves once it is heard, or when it no longer matters. */
-  chooseAudio(id: string): Promise<void>;
+  /** The tracks that the settings ask for and that are not played; undefined where all is well, or where the viewer has chosen on this channel. `afresh`: that choice no longer counts. */
+  wished(afresh?: 'audio' | 'subtitles'): { audio?: Track; subtitles?: Track };
+  /** `byViewer`: not to be changed again by the settings while this channel is on. Resolves once it is heard, or when it no longer matters. */
+  chooseAudio(id: string, byViewer: boolean): Promise<void>;
   /** null turns subtitles off. Resolves once they are there. */
-  chooseSubtitles(id: string | null): Promise<void>;
+  chooseSubtitles(id: string | null, byViewer: boolean): Promise<void>;
 }
 export interface PlayerEvents { failed(p: Problem): void; tracksChanged(): void; ended(): void }
 
@@ -216,12 +219,31 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
     video.currentTime = video.currentTime;
   });
 
+  /** What the viewer has chosen on this channel: that stays, also when its stream is opened again. */
+  let own: { channel: string; audio?: string; subtitles?: string | null } = { channel: '' };
+  const order = () => (own.audio ? [own.audio, 'hu'] : audioOrder(audioWish(), preferred.audio.get()));
+  const caption = () => (own.subtitles !== undefined ? own.subtitles : subtitleLanguage(subtitleWish(), preferred.subtitles.get()));
+
   let playing: Replay | null = null;
   /** The time of the broadcast at the stream's zero. */
   const zero = (): number | null => {
     if (player.isLive()) return player.getPresentationStartTimeAsDate()?.getTime() ?? null;
     return playing ? playing.programme.start - player.seekRange().start * 1000 : null;
   };
+
+  const textTracks = () => player.getTextTracks().map((x) => Object.assign(x, { description: false }));
+
+  function listed(): Tracks {
+    const audio = new Map<string, Track>();
+    player.getAudioTracks().forEach((a) => {
+      const id = audioId(a), known = audio.get(id);
+      if (!known || a.active) audio.set(id, { id, language: a.language, description: described(a), channels: a.channelsCount || 2, active: a.active });
+    });
+    return {
+      audio: Array.from(audio.values()),
+      subtitles: player.getTextTracks().map((x) => ({ id: String(x.id), language: x.language, description: false, channels: 0, active: x.active })),
+    };
+  }
 
   let until: number | null = null;
   const refused = new Set<string>(); // channels without Full HD, until the app is opened again
@@ -232,6 +254,7 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
   return {
     async start(channel, replay) {
       forget();
+      if (own.channel !== channel.id) own = { channel: channel.id };
       const mine = ++starts, began = Date.now(), overtaken = () => mine !== starts;
       let early: { manifest: string; preload: Promise<shaka.media.PreloadManager | null> } | null = null;
       const drop = () => { const e = early; early = null; if (e) e.preload.then((p) => p && p.destroy(), () => undefined); };
@@ -250,9 +273,8 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
         const opening = api.play({ id: channel.id, turn: epoch + mine, programme: replay ? { start: replay.programme.start, end: replay.programme.end } : undefined });
         opening.catch(() => undefined); // looked at below
         unloading.catch(() => undefined);
-        const audio = preferred.audio.get();
         player.configure({
-          preferredAudio: (audio && audio !== 'hu' ? [audio, 'hu'] : ['hu']).map((language) => ({ language })),
+          preferredAudio: codesOf(order()).map((language) => ({ language })),
         });
         const guess = replay ? null : await ahead(channel.id);
         if (overtaken()) return null;
@@ -292,8 +314,8 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
         if (!full) expect(stream.manifest);
         if (!full) await Promise.race([trouble, ready(stream.manifest).then(load)]);
         if (overtaken()) return null;
-        const subtitles = preferred.subtitles.get();
-        player.selectTextTrack((subtitles && player.getTextTracks().find((x) => x.language === subtitles)) || null);
+        const subtitles = caption();
+        player.selectTextTrack((subtitles && best(textTracks(), [subtitles])) || null);
         await Promise.race([trouble, video.play()]);
         if (mine === starts) broken = null;
         const used = lastKeys.get(address);
@@ -343,21 +365,17 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
     pause: () => video.pause(),
     resume: () => { void video.play().catch(() => undefined); },
     until: () => until,
-    tracks() {
-      const audio = new Map<string, Track>();
-      player.getAudioTracks().forEach((a) => {
-        const id = audioId(a), known = audio.get(id);
-        if (!known || a.active) audio.set(id, { id, language: a.language, description: described(a), channels: a.channelsCount || 2, active: a.active });
-      });
-      return {
-        audio: Array.from(audio.values()),
-        subtitles: player.getTextTracks().map((x) => ({ id: String(x.id), language: x.language, description: false, channels: 0, active: x.active })),
-      };
+    tracks: listed,
+    wished(afresh) {
+      if (afresh) delete own[afresh];
+      const { audio, subtitles } = listed(), a = own.audio || audioWish() === 'last' ? undefined : best(audio, order());
+      const s = own.subtitles !== undefined || subtitleWish() === 'last' ? undefined : best(subtitles, [caption()!]);
+      return { audio: a && !a.active ? a : undefined, subtitles: s && !s.active ? s : undefined };
     },
-    async chooseAudio(id) {
+    async chooseAudio(id, byViewer) {
       const track = player.getAudioTracks().find((a) => audioId(a) === id);
+      if (byViewer && track) { own.audio = track.language; preferred.audio.set(track.language); }
       if (!track || track.active) return;
-      preferred.audio.set(track.language);
       const began = Date.now(), came = arrival('audio');
       player.selectAudioTrack(track);
       if (!await came) return;
@@ -365,9 +383,9 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
       await flush();
       log(`audio ${track.language} loaded after ${loaded} ms, playing after ${Date.now() - began} ms`);
     },
-    async chooseSubtitles(id) {
+    async chooseSubtitles(id, byViewer) {
       const track = player.getTextTracks().find((x) => String(x.id) === id) || null;
-      preferred.subtitles.set(track ? track.language : '');
+      if (byViewer) { own.subtitles = track ? track.language : null; preferred.subtitles.set(track ? track.language : ''); }
       if (track && track.active) return;
       const came = track && arrival('text');
       if (!track) awaited.text?.();

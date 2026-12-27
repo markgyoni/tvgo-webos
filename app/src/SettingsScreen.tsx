@@ -5,7 +5,7 @@ import { hexOf, type Hsl, PRESETS, RANGE } from './colours';
 import { t, type Text } from './i18n';
 import { loadPin } from './lock';
 import { Logo } from './Logo';
-import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setStartIn, setSubtitleSize, setTheme, startIn, subtitleSize, theme } from './settings';
+import { accent, ads, audioWish, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setAudioWish, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setStartIn, setSubtitleSize, setSubtitleWish, setTheme, startIn, subtitleSize, subtitleWish, theme } from './settings';
 import { Slider } from './Slider';
 import { askPin, logout, setAdjusting, setChecking, setMessage, setQuestion, setTransferring, status } from './state';
 
@@ -28,6 +28,9 @@ export function Settings() {
       <Switch>
         <Match when={part() === 'look'}><Look /></Match>
         <Match when={part() === 'watching'}>
+          <Choice title="audioWish" value={audioWish()} options={[['last', () => t('lastChosen')], ['hu', () => t('hungarian')], ['en', () => t('english')]]} choose={setAudioWish} />
+          <Show when={audioWish() === 'en'}><p class="hint under">{t('audioWishHint')}</p></Show>
+          <Choice title="subtitleWish" value={subtitleWish()} options={[['last', () => t('lastChosen')], ['hu', () => t('hungarian')], ['en', () => t('english')]]} choose={setSubtitleWish} />
           <Choice title="subtitleSize" value={subtitleSize()} options={[['small', () => t('small')], ['normal', () => t('normal')], ['large', () => t('large')]]} choose={setSubtitleSize} />
           <Choice title="ads" value={ads()} options={[['button', () => t('adsButton')], ['auto', () => t('adsAuto')], ['off', () => t('adsKeep')]]} choose={setAds} />
           <Choice title="bannerTime" value={bannerTime()} options={[['3', () => '3 ' + t('seconds')], ['5', () => '5 ' + t('seconds')], ['10', () => '10 ' + t('seconds')]]} choose={setBannerTime} />
