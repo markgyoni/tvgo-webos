@@ -7,7 +7,7 @@ import { loadPin } from './lock';
 import { Logo } from './Logo';
 import type { Key } from './nav';
 import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setStartIn, setSubtitleSize, setTheme, startIn, subtitleSize, theme } from './settings';
-import { askPin, logout, setChecking, setMessage, setQuestion, status } from './state';
+import { askPin, logout, setChecking, setMessage, setQuestion, setTransferring, status } from './state';
 
 const PARTS = ['look', 'watching', 'channels', 'lock', 'account', 'about'] as const;
 const [part, setPart] = createSignal<typeof PARTS[number]>('look');
@@ -115,6 +115,11 @@ function Account() {
           <button class="device" data-nav onClick={() => remove(d)}>{d.name}<span>{t('remove')}</span></button>
         </Show>}
       </For>
+    </section>
+    <section>
+      <h2>{t('transferAbout')}</h2>
+      <div class="choices"><button data-nav onClick={() => setTransferring(true)}>{t('transfer')}</button></div>
+      <p class="hint">{t('transferHint')}</p>
     </section>
     <section>
       <div class="choices"><button data-nav onClick={() => setQuestion({ text: 'logoutSure', name: 'logout', yes: () => void logout() })}>{t('logout')}</button></div>

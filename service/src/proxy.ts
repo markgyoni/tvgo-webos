@@ -6,8 +6,8 @@ import { CORS, send } from './respond';
 
 const PASSED = ['content-type', 'content-length', 'content-range', 'content-encoding', 'date'];
 
-/** /p/<http|https>/<host>/<path>: manifests and segments from the CDN. */
-export function createProxy(net: Http, log: Log, base: string) {
+/** /p/<http|https>/<host>/<path>: manifests and segments from the CDN. `start` is what the service's own addresses begin with. */
+export function createProxy(net: Http, log: Log, base: string, start = '') {
   return (req: http.IncomingMessage, res: http.ServerResponse): void => {
     const m = (req.url || '').match(/^\/p\/(https?)\/([^/]+)(\/.*)$/);
     if (!m) return send(res, 400, '{}');
@@ -25,7 +25,7 @@ export function createProxy(net: Http, log: Log, base: string) {
         PASSED.forEach((k) => { const v = r.headers[k]; if (v) h[k] = v; });
         if (r.headers.location) {
           const l = new URL(r.headers.location, u);
-          h.Location = `/p/${l.protocol.slice(0, -1)}/${l.host}${l.pathname}${l.search}`;
+          h.Location = `${start}/p/${l.protocol.slice(0, -1)}/${l.host}${l.pathname}${l.search}`;
         }
         res.writeHead(status, h);
         // Finished: its connection may already serve another request, so leave it alone.

@@ -10,7 +10,7 @@ import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
 import { ALL, beside, byNumber, FAVOURITES, type Lineup, members, moved } from './lineup';
 import { explain } from './player';
-import { bannerTime, channelsNote, hiddenNote, lastChannel, pairs, startIn } from './settings';
+import { bannerTime, channelsNote, hiddenNote, isList, keep, lastChannel, listIn, pairs, startIn } from './settings';
 import { placeForNew } from '../../shared/order';
 import { onlyHd, shortName, twins } from './twins';
 import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
@@ -42,8 +42,8 @@ let everyone: Channel[] = [];
 export const allChannels = (): Channel[] => everyone;
 const named = () => (pairs() === 'hd' ? onlyHd(everyone) : everyone.map((c) => ({ ...c })));
 // The channels the viewer has hidden. Telekom knows nothing of it.
-let hidden: string[] = [];
-try { hidden = JSON.parse(hiddenNote.get() || '[]') as string[]; } catch (e) { /* none */ }
+const isId = (id: string) => typeof id === 'string';
+let hidden = listIn(hiddenNote.get(), isId);
 let gone = new Set<string>();
 /** Whether a channel was hidden, by itself or with its HD twin. */
 export const away = (id: string): boolean => gone.has(id);
@@ -53,6 +53,7 @@ function arrange(): void {
   const list = named(), sorted = byNumber(list);
   gone = new Set(hidden);
   if (hidden.length && pairs() === 'hd') twins(everyone).forEach((twin, id) => { if (gone.has(twin.id)) gone.add(id); });
+  if (sorted.every((c) => gone.has(c.id))) gone = new Set(); // without channels there is no app
   batch(() => {
     setStore('channels', reconcile(sorted.filter((c) => !gone.has(c.id)), { key: 'id' }));
     setFavouriteIds(list.filter((c) => c.favourite && !gone.has(c.id)).map((c) => c.id));
@@ -61,10 +62,14 @@ function arrange(): void {
 }
 export function hideChannel(id: string, on: boolean): void {
   if (on && channels().length < 2) return; // without channels there is no app
-  hidden = hidden.filter((x) => x !== id).concat(on ? id : []);
+  setHidden(hidden.filter((x) => x !== id).concat(on ? id : []));
+}
+function setHidden(ids: string[]): void {
+  hidden = ids;
   hiddenNote.set(JSON.stringify(hidden));
   arrange();
 }
+keep('hidden', { name: 'hiddenChannels', valid: (v) => isList(v, isId), get: () => JSON.stringify(hidden), set: (v) => setHidden(listIn(v, isId)) });
 function setChannels(list: Channel[]): void {
   everyone = list;
   channelsNote.set(JSON.stringify(list));
@@ -86,9 +91,7 @@ function shownFor(of: Channel | undefined): Channel | undefined {
   const twin = twins(everyone).get(of.id);
   return channels().find((c) => c.id === of.id) || (twin && channels().find((c) => c.id === twin.id));
 }
-function knownChannels(): Channel[] {
-  try { return JSON.parse(channelsNote.get() || '[]') as Channel[]; } catch (e) { return []; }
-}
+const knownChannels = (): Channel[] => listIn<Channel>(channelsNote.get(), (c) => !!c.id && !!c.name && Array.isArray(c.genres));
 const lineup = (): Lineup => ({ channels: channels(), favourites: favourites(), hidden: hiddenChannels() });
 export const channelsOf = (category: string): Channel[] => members(category, lineup());
 /** The category looked at in the channel list. */
@@ -135,6 +138,8 @@ const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;
 /** The page with the TV's abilities is open. */
 export const [checking, setChecking] = createSignal(false);
+/** The page for exporting and importing settings is open. */
+export const [transferring, setTransferring] = createSignal(false);
 /** A question to answer with yes or no. */
 export const [question, setQuestion] = createSignal<{ text: Text; about?: string; name: Text; yes: () => void } | null>(null);
 
@@ -317,13 +322,15 @@ export function closeControls(): void { batch(() => { setPicker(null); setContro
 // Two minutes after the last key the TV puts its screen saver over everything but a picture that fills the screen.
 // With the menu open that leaves the small picture alone on black, so the menu closes before that.
 const LEFT_ALONE = 90000;
+/** The remote lies still while the phone is in use; the screen saver may come, but the page has to stay. */
+const AT_THE_PHONE = 10 * 60000;
 let used = Date.now();
 export function watchForQuiet(): void {
   setInterval(() => {
     if (document.hidden) used = Date.now();
-    if (!menu() || picture() === null || paused() || Date.now() - used < LEFT_ALONE) return;
+    if (!menu() || picture() === null || paused() || Date.now() - used < (transferring() ? AT_THE_PHONE : LEFT_ALONE)) return;
     log('menu left alone: back to the picture');
-    batch(() => { setQuestion(null); setForSettings(null); setChecking(false); setMenu(null); });
+    batch(() => { setQuestion(null); setForSettings(null); setChecking(false); setTransferring(false); setMenu(null); });
   }, 5000);
 }
 

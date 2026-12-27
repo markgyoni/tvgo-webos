@@ -1,4 +1,5 @@
 // webOS JS service: runs the engine while the app stays subscribed to "start".
+import * as crypto from 'crypto';
 import * as path from 'path';
 import { APP_ID, PORT } from '../../shared/api';
 import { createEngine } from './engine';
@@ -13,7 +14,10 @@ interface WebosService {
 const Service = require('webos-service') as new (name: string) => WebosService;
 
 const service = new Service(APP_ID + '.service');
+/** Only the app is told: its address begins with this. */
+const key = crypto.randomBytes(16).toString('hex');
 const engine = createEngine({
+  key,
   stateFile: path.join(__dirname, 'state.json'), logFile: path.join(__dirname, 'log.txt'), certs: path.join(__dirname, 'certs'),
 });
 let keepAlive: Activity | null = null;
@@ -22,7 +26,7 @@ service.register('start', (msg) => {
   engine.start((error) => {
     if (error) return msg.respond({ returnValue: false, errorText: error.message });
     if (!keepAlive) service.activityManager.create('keepAlive', (a) => { keepAlive = a; });
-    msg.respond({ returnValue: true, port: PORT, subscribed: !!msg.isSubscription });
+    msg.respond({ returnValue: true, port: PORT, key, subscribed: !!msg.isSubscription });
   });
 }, () => {
   // The app closed: free the stream slot, then let the service stop.

@@ -12,8 +12,9 @@ TVGO-WebOS: unofficial Magyar Telekom TV GO player for LG TVs, used with the own
 ## Commands
 
 - `pnpm check`: types, unit tests, build, webOS 6 compatibility, and the service's tests on every TV's Node version.
-- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version. Windows only, so GitHub doesn't run it; needs port 47810 free. `node scripts/browsers.js 79 --only=dragging` runs one version and one part (`watching`, `pointer`, `dragging`, `extras`, `own`, `recovery`, `login`). Screenshots go to `dist/shots/`. `recovery` sometimes fails with "Telekom reported an error": run it again. `--simulator` uses LG's webOS 26 Simulator from `~/.cache/tvgo-webos/simulator-26`, without playback.
+- `pnpm test:browsers`: uses the built app in the Chromium of each webOS version. Windows only, so GitHub doesn't run it; needs port 47810 free. `node scripts/browsers.js 79 --only=dragging` runs one version and one part (`watching`, `pointer`, `dragging`, `extras`, `own`, `recovery`, `settings`, `login`). Screenshots go to `dist/shots/`. `recovery` sometimes fails with "Telekom reported an error": run it again. `--simulator` uses LG's webOS 26 Simulator from `~/.cache/tvgo-webos/simulator-26`, without playback.
 - `pnpm dev:service` with `pnpm dev`: the app in a computer's browser against a stand-in for Telekom. `node dist/test/fake.cjs --login` starts logged out.
+- `node scripts/pictures.js [name…]`: takes the README's images into `docs/`, after `pnpm build`. The channels are made up in `service/test/demo.ts` (`fake.cjs --demo`), and stills from `assets/demo` stand in for the video. Take them again when the look changes.
 - `node scripts/nodes.js --guest`: the real Telekom calls that need no login.
 - `pnpm package`: the `.ipk` in `dist/`; needs the webOS CLI (`ares-package`). `pnpm icons`: redraws the icons and start screen from `assets/icon.svg`.
 
@@ -49,7 +50,7 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 
 ### The parts
 
-- `app/src/`: the interface. `state.ts` holds what is on screen and handles the remote, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves the focus (`data-nav` items, `data-group` containers, `useLayer` per screen), `Rows.tsx` draws only the visible part of long lists, `settings.ts` is what the TV remembers.
+- `app/src/`: the interface. `state.ts` holds what is on screen and handles the remote, `watch.ts` starts channels and goes on after trouble (rules in `recover.ts`), `player.ts` wraps Shaka Player, `nav.ts` moves the focus (`data-nav` items, `data-group` containers, `useLayer` per screen), `Rows.tsx` draws only the visible part of long lists, `settings.ts` is what the TV remembers (see Settings).
 - `service/src/`: the webOS service. `main.ts` runs while the app stays subscribed to `start`; `engine.ts` serves the app on `127.0.0.1:47810`; `proxy.ts` passes media through, with `no-store`. The other files are mostly Telekom's protocol.
 - `shared/api.ts`: what the two say to each other. The service names errors with a code; the app turns it into a text.
 - `service/test/fakeTelekom.ts`: the stand-in for Telekom in all tests.
@@ -74,10 +75,17 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 - Parental lock: Telekom only checks the PIN; the app keeps to the age. Everything that plays goes through `attempt` in `watch.ts`, which asks `lock.ts`.
 - Advertising, only in recordings: `repeats.ts` finds scene cuts from the frames' sizes, and what is shown more than once. `breaks.ts` compares the hours around, keeps the cuts for a week and opens no session. `ads.ts` asks and skips.
 
+### Settings
+
+- A new setting: `remembered(…, name)` in `settings.ts`, or `keep` for a list, with a check of its values. That also puts it in the exported file. Leave the name out for what belongs to one TV or is on the Telekom account.
+- When the form of a saved value changes, raise `FORMAT` in `shared/settingsFile.ts` and add a step: it converts both the TV's settings and older files.
+- Import (`Transfer.tsx`): the phone's file goes through `transfer.ts` to the app, which checks all of it, says what changes, and asks for the PIN if the parental lock would change.
+
 ### Opening and the screen
 
+- `main.ts` makes a random key at each start and gives it to the app in the answer to `start`; every address of the service begins with it. The stand-in and the tests have none.
 - Node needs about two seconds to start on the TV. `index.html` asks for the service before `app.js` is read, and every call in `api.ts` waits for it. The last channel starts from remembered lists; everything else waits for the first picture.
-- Login: `loginPage.ts` opens port 47913 only while the login screen shows. The user pastes back the final address, which holds the refresh token.
+- `homePage.ts` opens port 47913 on the home network only while the login or the export screen shows; everything there needs the six-digit code, and ten wrong ones lock it. Login (`loginPage.ts`): The user pastes back the final address, which holds the refresh token.
 - `guide.ts` keeps Telekom's 3-hour blocks on the TV, and uses old ones when Telekom can't be reached.
 - About two minutes after the last key the TV's screen saver covers everything but a full-screen picture, so `watchForQuiet` closes the menu after 90 seconds.
 - The search field is read-only until OK, because focus alone opens the TV's keyboard.

@@ -182,6 +182,7 @@ button:focus .bar span { background: var(--on-accent); }
 p.device { background: none; }
 .device span { font-size: 26px; opacity: .75; }
 .settings .hint { margin-bottom: 32px; font-size: 28px; color: var(--quiet); }
+.settings .choices + .hint { margin-top: 20px; }
 
 .login { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--page); }
 .login .how { width: 860px; margin-right: 120px; }
@@ -192,6 +193,12 @@ p.device { background: none; }
 .login .scan { width: 480px; text-align: center; }
 .login svg { display: block; width: 480px; height: 480px; margin-bottom: 24px; border-radius: 24px; background: #fff; }
 
+.transfer { z-index: 2; }
+.transfer .big { margin-bottom: 28px; }
+.transfer .trouble { margin-bottom: 28px; color: var(--mark); }
+.offer { margin-right: 0; }
+.offer ul { margin: 16px 0 40px; padding: 0; list-style: none; font-size: 36px; line-height: 52px; }
+.offer button { margin-right: 20px; }
 .login button, .check button { padding: 0 48px; height: 84px; border-radius: 16px; background: var(--raised); }
 .login button:focus, .check button:focus { background: var(--accent); }
 .check { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 48px 80px; background: var(--page); z-index: 2; }
@@ -225,8 +232,8 @@ p.device { background: none; }
 .seek .knob { position: absolute; top: -9px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--video-text); }
 .seek:focus .done { background: var(--on-accent); }
 .seek:focus .knob { background: var(--on-accent); }
-.buttons { display: flex; margin: 24px -8px 0; }
-.buttons button { flex: 0 1 auto; min-width: 150px; max-width: 400px; height: 104px; margin: 0 8px; padding: 0 28px; border-radius: 16px; background: #312e3a; }
+.buttons { display: flex; margin: 24px -6px 0; }
+.buttons button { flex: 0 1 auto; min-width: 110px; max-width: 400px; height: 104px; margin: 0 6px; padding: 0 20px; border-radius: 16px; background: #312e3a; }
 .buttons button:focus { background: var(--accent); }
 .buttons span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .buttons .value { font-size: 26px; opacity: .8; }

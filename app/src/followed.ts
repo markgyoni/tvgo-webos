@@ -1,16 +1,16 @@
 // The series that are followed. Telekom keeps no such list, so it is on the TV.
 import { createSignal } from 'solid-js';
 import type { Found, Programme } from '../../shared/api';
-import { seriesNote } from './settings';
+import { isList, keep, listIn, seriesNote } from './settings';
 
 export interface Followed { id: string; title: string }
 
-export function parse(saved: string | null): Followed[] {
-  try { return (JSON.parse(saved || '[]') as Followed[]).filter((s) => s.id && s.title); } catch (e) { return []; }
-}
+const good = (s: Followed) => typeof s.id === 'string' && typeof s.title === 'string' && !!s.id && !!s.title;
+export const parse = (saved: string | null): Followed[] => listIn(saved, good);
 const [followed, set] = createSignal(parse(seriesNote.get()));
 export { followed };
 const save = (list: Followed[]) => { set(list); seriesNote.set(JSON.stringify(list)); };
+keep('series', { name: 'followedSeries', valid: (v) => isList(v, good), get: () => JSON.stringify(followed()), set: (v) => save(parse(v)) });
 
 export const follows = (id: string | undefined): boolean => followed().some((s) => s.id === id);
 export function unfollow(id: string): void { save(followed().filter((s) => s.id !== id)); }

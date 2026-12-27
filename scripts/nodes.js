@@ -35,7 +35,7 @@ const run = async (v, i) => {
   const bin = await node(v);
   return new Promise((ok) => {
     let out = '';
-    const p = spawn(bin, [decodeURI(file)], { env: { ...process.env, TEST_PORT: String(47820 + i * 2) } });
+    const p = spawn(bin, [decodeURI(file)], { env: { ...process.env, TEST_PORT: String(47820 + i * 3) } });
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
     p.on('close', (code) => { console.log(`--- node ${v}\n${out.trimEnd()}`); ok(code === 0); });

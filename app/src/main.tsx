@@ -2,6 +2,7 @@ import { createEffect, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { startAds } from './ads';
 import { Login } from './Login';
+import { Transfer } from './Transfer';
 import { Menu } from './Menu';
 import { startNav } from './nav';
 import { CheckPage } from './CheckPage';
@@ -10,7 +11,7 @@ import { Dialogs } from './Dialogs';
 import { Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
 import { hexOf, PRESETS, variables } from './colours';
 import { accent, custom, language, subtitleSize, theme } from './settings';
-import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, watchForQuiet } from './state';
+import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, transferring, watchForQuiet } from './state';
 import './style.css';
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
     <Show when={controls()}><Controls /></Show>
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
+    <Show when={transferring()}><Transfer /></Show>
     <Show when={checking()}><CheckPage /></Show>
     <Notice />
     <Locked />

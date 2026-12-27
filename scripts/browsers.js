@@ -1,120 +1,9 @@
 // Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
-//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|dragging|extras|own|recovery|login]
+//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|dragging|extras|own|recovery|settings|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { BROWSERS, browser } from './browser-versions.js';
-
-const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), shots = join(root, 'dist', 'shots');
-const KEY = { ok: 13, back: 461, left: 37, up: 38, right: 39, down: 40, channelUp: 33, channelDown: 34 };
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-mkdirSync(shots, { recursive: true });
-
-// Unzip LG's download here; its licence has to be accepted on LG's site.
-const SIMULATOR = join(homedir(), '.cache', 'tvgo-webos', 'simulator-26', 'webOS_TV_26_Simulator_1.5.0', 'webOS_TV_26_Simulator_1.5.0.exe');
-
-async function open(b, lang) {
-  if (b.simulator) return openSimulator(b);
-  const profile = mkdtempSync(join(tmpdir(), 'tvgo-browser-'));
-  const p = spawn(await browser(b), ['--headless', '--disable-gpu', '--mute-audio', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--window-size=1920,1080', '--lang=' + lang,
-    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
-  let port;
-  for (let i = 0; i < 100 && !port; i++) { await wait(100); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
-  if (!port) throw new Error('browser did not start');
-  const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
-  return attach(b, page, (send) => send('Page.navigate', { url: pathToFileURL(join(root, 'dist/app/index.html')).href }), async (send) => {
-    const gone = new Promise((ok) => p.on('exit', ok));
-    send('Browser.close').catch(() => undefined); // no answer: it is gone
-    await Promise.race([gone, wait(3000)]);
-    p.kill();
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows still holds a file; it is in the temp folder */ }
-  });
-}
-
-async function openSimulator(b) {
-  const p = spawn(SIMULATOR, [join(root, 'dist', 'app'), '--remote-debugging-port=9333'], { stdio: 'ignore' });
-  let page;
-  for (let i = 0; i < 150 && !page; i++) {
-    await wait(200);
-    try { page = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => /dist\/app\/index\.html/.test(t.url)); } catch { /* not yet */ }
-  }
-  if (!page) { spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); throw new Error('the Simulator did not open the app'); }
-  // It remembers the choices of the last run.
-  return attach(b, page, async (send) => {
-    await send('Runtime.evaluate', { expression: `localStorage.clear(); localStorage.setItem('language', 'hu')` });
-    await send('Page.reload');
-  }, async () => {
-    // It is several processes; ending the first leaves the others behind.
-    spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
-    await wait(1000);
-  });
-}
-
-/** Talks to a page. `begin` opens the app in it, `end` closes the program. */
-async function attach(b, page, begin, end) {
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
-  ws.onclose = () => pending.forEach(([, no]) => no(new Error('the page went away')));
-  let id = 0;
-  const pending = new Map(), errors = [];
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id) { const [ok, no] = pending.get(d.id); pending.delete(d.id); if (d.error) no(new Error(d.error.message)); else ok(d.result); }
-    if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
-    if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value || a.description).join(' '));
-  };
-  const send = (method, params = {}) => new Promise((ok, no) => { if (ws.readyState !== 1) return no(new Error('the page went away')); pending.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
-  const run = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true });
-    if (r.exceptionDetails) throw new Error(expression + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
-    return r.result.value;
-  };
-  await send('Runtime.enable');
-  await send('Page.enable');
-  // Chromium 79 has no "?.".
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.$text = (s, from) => { const e = (from || document).querySelector(s); return e ? e.textContent : ''; }` });
-  // The Simulator fits the TV's 1920x1080 to its own window.
-  if (!b.simulator) await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await begin(send);
-  return {
-    run, errors,
-    async key(name) {
-      const windowsVirtualKeyCode = KEY[name] ?? 48 + Number(name);
-      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode });
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode });
-    },
-    /** Points at an element, by selector and text, and clicks it. */
-    async click(selector, text = '', along = .5) {
-      const at = await run(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(selector)})].find((x) => x.textContent.includes(${JSON.stringify(text)})); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width * ${along}, r.top + r.height / 2]; })()`);
-      if (!at) throw new Error(`nothing to click: ${selector} ${text}`);
-      const mouse = (type, more) => send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], ...more });
-      await mouse('mouseMoved', {});
-      const on = { button: 'left', clickCount: 1 };
-      await mouse('mousePressed', on);
-      await mouse('mouseReleased', on);
-    },
-    /** Holds the button down from one place to another; `drop` lets it go. */
-    async drag(from, to) {
-      const mouse = (type, [x, y], more) => send('Input.dispatchMouseEvent', { type, x, y, ...more }), on = { button: 'left', buttons: 1, clickCount: 1 };
-      await mouse('mouseMoved', from, {}); await mouse('mousePressed', from, on);
-      for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', [0, 1].map((k) => from[k] + (to[k] - from[k]) * i / 8), on); await wait(30); }
-      return { drop: () => mouse('mouseReleased', to, { button: 'left', clickCount: 1 }) };
-    },
-    hover: (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }),
-    wheel: (x, y, deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
-    type: (text) => send('Input.insertText', { text }),
-    async until(what, expression, ms = 10000) {
-      for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await run(expression)) return;
-      throw new Error(`waited for: ${what}. ${errors.length ? 'Errors: ' + errors.join().slice(0, 400) : 'Screen says: ' + (await run('document.body.innerText')).slice(0, 200)}`);
-    },
-    async shot(name) { writeFileSync(join(shots, `${b.chromium}-${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
-    close: () => end(send),
-  };
-}
+import { BROWSERS } from './browser-versions.js';
+import { open, STUCK, wait, withService } from './driver.js';
 
 const focus = (selector) => `!!document.activeElement.closest(${JSON.stringify(selector)})`;
 const row = (n) => `$text('.number', document.activeElement) === '${n}'`;
@@ -563,23 +452,58 @@ async function login(b) {
   } catch (e) { await p.shot('FAILED-login').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
-let phase = 0;
-async function withService(args, job) {
-  const s = spawn(process.execPath, [join(root, 'dist/test/fake.cjs'), ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
-  let out = '';
-  const log = `service-${++phase}.log`;
-  s.stdout.on('data', (d) => { out += d; });
-  for (let i = 0; i < 50 && !out.includes(' on, node'); i++) await wait(100);
-  if (s.exitCode !== null) throw new Error('the service did not start; is another one running?\n' + out);
-  try { return await job((line) => s.stdin.write(line + '\n')); } finally { s.kill(); writeFileSync(join(root, 'dist', log), out); }
+/** Settings to a phone and back, with the page used as a phone would. Also starts from damaged ones. */
+async function settings(b) {
+  const p = await open(b, 'en');
+  const phone = (path, body) => fetch(path, body === undefined ? {} : { method: 'POST', body }).then((r) => r.text());
+  const press = (name) => p.run(`[...document.querySelectorAll('button')].filter((x) => x.textContent === '${name}').pop().click()`);
+  try {
+    await p.until('59 channels', listed(59));
+    await p.run(`localStorage.setItem('hidden', 'null'); localStorage.setItem('series', '[null]'); localStorage.setItem('theme', 'pink'); localStorage.setItem('channels', '{"a":1}'); location.reload()`);
+    await p.until('the app in spite of damaged settings', `document.readyState === 'complete' && ${listed(59)} && document.documentElement.dataset.theme === 'dark'`);
+    const account = async () => {
+      await p.run(`[...document.querySelectorAll('.rail button')].find((x) => x.textContent === 'Settings').click()`);
+      await p.until('the settings', body('Parental lock'));
+      await p.run(`[...document.querySelectorAll('.categories button')].find((x) => x.textContent === 'Account').click()`);
+      await p.until('the account', body('Settings of this TV'));
+      await p.shot('settings-transfer');
+      await press('Export or import');
+      await p.until('the code', `/^\\d{6}$/.test($text('.code')) && ${focus('.transfer')}`);
+      return (await p.run(`$text('.transfer .big')`)).replace(/\/\/[^:]+/, '//127.0.0.1') + 'settings?c=' + await p.run(`$text('.code')`);
+    };
+    const at = await account();
+    await p.shot('transfer');
+    const file = JSON.parse(await phone(at));
+    if (file.settings.theme !== 'dark' || file.settings.hidden !== '[]' || Object.keys(file.settings).some((k) => /last|keys|channels|reminders|pin/i.test(k))) throw new Error('wrong file: ' + JSON.stringify(file));
+    const send = async (change) => { const said = await phone(at, JSON.stringify({ ...file, settings: { ...file.settings, ...change } })); if (!said) throw new Error('no answer'); };
+    await send({}); await p.until('nothing to change', body('the same settings'));
+    await send({ theme: 'pink' }); await p.until('the refusal', body('is damaged'));
+    await send({ theme: 'light', hidden: '["1","2"]' });
+    await p.until('the question', `${body('Import these settings?')} && ${body('Hidden channels')} && ${body('Background')} && document.activeElement.textContent === 'Import'`);
+    await p.shot('import');
+    await p.key('back'); await p.until('the code again', `!!document.querySelector('.code') && localStorage.getItem('theme') !== 'light'`);
+    await send({ theme: 'light', hidden: '["1","2"]', lockAge: '16' });
+    await p.until('the question again', `document.activeElement.textContent === 'Import'`);
+    await p.key('ok'); await p.until('the PIN pad', focus('.pad'));
+    await p.key('back'); await p.until('the question behind it', `document.activeElement.textContent === 'Import' && localStorage.getItem('lockAge') !== '16'`);
+    await p.key('ok'); await p.until('the PIN pad again', focus('.pad'));
+    for (const d of '1234') await p.key(d);
+    await p.until('the new settings', `!document.querySelector('.transfer') && ${body('Settings imported')} && document.documentElement.dataset.theme === 'light' && localStorage.getItem('lockAge') === '16'`);
+    await p.run(`[...document.querySelectorAll('.rail button')].find((x) => x.textContent === 'Channels').click()`);
+    await p.until('two channels fewer', listed(57));
+    if (await phone(at).then(() => true, () => false)) throw new Error('the page is still open');
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-settings').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
 const only = process.argv.slice(2).map(Number).filter(Boolean);
 const chosen = process.argv.includes('--simulator') ? [{ tv: 'webOS 26 Simulator', chromium: 'simulator', simulator: true }] : BROWSERS.filter((b) => !only.length || only.includes(b.chromium));
 const part = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7), wanted = (name) => !part || part === name;
 let failed = false;
-const one = async (b, name, job) => {
-  try { await job(b); console.log(`ok      ${b.tv} (Chromium ${b.chromium}) ${name}`); } catch (e) { failed = true; console.log(`FAILED  ${b.tv} (Chromium ${b.chromium}) ${name}: ${e.stack}`); }
+const one = async (b, name, job, again = true) => {
+  try { await job(b); console.log(`ok      ${b.tv} (Chromium ${b.chromium}) ${name}`); } catch (e) {
+    if (again && e.message === STUCK) { console.log(`again   ${b.tv} (Chromium ${b.chromium}) ${name}: it stopped answering`); return one(b, name, job, false); }
+    failed = true; console.log(`FAILED  ${b.tv} (Chromium ${b.chromium}) ${name}: ${e.stack}`); }
 };
 const all = (name, job) => Promise.all(chosen.map((b) => one(b, name, job)));
 // Together: they share one service, but each plays by itself.
@@ -590,6 +514,8 @@ if (!simulator) {
   if (wanted('pointer')) await withService([], () => all('pointer', pointer));
   if (wanted('own')) await withService([], () => all('hiding, series, ads', own));
   if (wanted('extras')) await withService(['--pin'], () => all('extras', extras));
+  // One at a time: the page for the phone is one for all.
+  if (wanted('settings')) for (const b of chosen) await withService(['--pin'], () => one(b, 'settings', settings));
   // One at a time: each changes the account's favourites.
   if (wanted('dragging')) for (const b of chosen) await withService([], () => one(b, 'dragging', dragging));
   // All browsers share the service, so they wait for each other before it goes away and before it comes back.

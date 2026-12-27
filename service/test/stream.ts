@@ -28,10 +28,12 @@ function load(name: string): Promise<Buffer> {
   });
 }
 
+/** One of its files, whole. */
+export const streamFile = (name: string): Promise<Buffer> => files[name] || (files[name] = load(name));
+
 export function sendStream(name: string, req: http.IncomingMessage, res: http.ServerResponse): void {
   if (!/^[\w.-]+$/.test(name)) { res.writeHead(404); res.end(); return; }
-  const file = files[name] || (files[name] = load(name));
-  file.then((data) => {
+  streamFile(name).then((data) => {
     const m = (req.headers.range || '').match(/^bytes=(\d+)-(\d*)$/);
     if (!m) { res.writeHead(200, { 'Content-Length': data.length }); res.end(data); return; }
     const from = Number(m[1]), to = Math.min(m[2] ? Number(m[2]) : Infinity, data.length - 1);

@@ -1,6 +1,8 @@
-import { Breaks, Channel, Device, Failure, Found, LoginPage, PlayRequest, PORT, Position, Programme, Status, Stream } from '../../shared/api';
+import { Breaks, Channel, Device, Failure, Found, HomePage, PlayRequest, PORT, Position, Programme, Status, Stream } from '../../shared/api';
 
-export const SERVICE = `http://127.0.0.1:${PORT}`;
+let key = '';
+/** The service's address. On the TV it has a key in it that only the app is told, so that no page in the TV's browser can use the service. */
+export const service = (): string => `http://127.0.0.1:${PORT}${key && '/' + key}`;
 
 export class ApiError extends Error {
   constructor(message: string, readonly code: string, readonly needLogin: boolean) { super(message); }
@@ -8,15 +10,16 @@ export class ApiError extends Error {
 
 /** Everything that is asked for waits for this. */
 const started: Promise<void> = Promise.resolve(typeof window === 'undefined' ? undefined : window.serviceStart).then((answer) => {
-  const d = answer ? JSON.parse(answer) as { returnValue?: boolean; errorText?: string } : null;
+  const d = answer ? JSON.parse(answer) as { returnValue?: boolean; errorText?: string; key?: string } : null;
   if (d && !d.returnValue) console.log('service: ' + (d.errorText || answer));
+  if (d && d.key) key = d.key;
 });
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   await started;
   let r: Response;
   try {
-    r = await fetch(SERVICE + '/api/' + path, body === undefined ? {} : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+    r = await fetch(service() + '/api/' + path, body === undefined ? {} : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
   } catch (e) { throw new ApiError('no answer from the service', 'service', false); }
   const d = await r.json() as T & Failure;
   if (!r.ok) throw new ApiError(d.error || 'HTTP ' + r.status, d.code || 'internal', !!d.needLogin);
@@ -26,7 +29,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 /** Raw bytes both ways. */
 async function licence(challenge: ArrayBuffer, turn: number): Promise<ArrayBuffer> {
   let r: Response;
-  try { r = await fetch(`${SERVICE}/api/license?turn=${turn}`, { method: 'POST', body: challenge }); } catch (e) { throw new ApiError('no answer from the service', 'service', false); }
+  try { r = await fetch(`${service()}/api/license?turn=${turn}`, { method: 'POST', body: challenge }); } catch (e) { throw new ApiError('no answer from the service', 'service', false); }
   if (r.ok) return r.arrayBuffer();
   const d = await r.json() as Failure;
   throw new ApiError(d.error, d.code, d.needLogin);
@@ -35,7 +38,12 @@ async function licence(challenge: ArrayBuffer, turn: number): Promise<ArrayBuffe
 export const api = {
   licence,
   status: () => call<Status>('status'),
-  loginPage: () => call<LoginPage>('login-page'),
+  loginPage: () => call<HomePage>('login-page'),
+  /** Offers these settings on the page for the phone; the same page each time until it is closed. */
+  openTransfer: (file: string) => call<HomePage>('transfer', { file }),
+  /** The file that was sent from the phone, once. */
+  sent: () => call<{ file: string | null }>('transfer'),
+  closeTransfer: () => call<object>('close-transfer', {}),
   channels: () => call<Channel[]>('channels'),
   guide: (from: number, to: number) => call<Record<string, Programme[]>>(`guide?from=${from}&to=${to}`),
   plot: (channel: string, start: number) => call<{ plot: string }>(`plot?channel=${encodeURIComponent(channel)}&start=${start}`),

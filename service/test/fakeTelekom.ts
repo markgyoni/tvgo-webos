@@ -2,7 +2,8 @@
 import * as crypto from 'crypto';
 import * as http from 'http';
 import { URL, URLSearchParams } from 'url';
-import { sendStream } from './stream';
+import { demo, demoLogo, demoLong } from './demo';
+import { sendStream, streamFile } from './stream';
 
 const NAMES = ['Első', 'Hírek', 'Sport', 'Film', 'Mese', 'Zene', 'Tudomány', 'Utazás', 'Konyha', 'Történelem', 'Természet', 'Klasszikus'];
 const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
@@ -27,6 +28,8 @@ export interface Fake {
   bookmarks: Record<string, unknown>[];
   favourites: number[];
   order: number[];
+  /** Made-up channels that look real, for pictures of the app. */
+  demo: boolean;
   stop(): void;
 }
 
@@ -57,7 +60,7 @@ function schedule(from: number): Record<string, unknown[]> {
 
 export function startFake(port = 0): Promise<Fake> {
   let serial = 1, access = '';
-  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, pieces: 0, guide: [], rolls: [] }, bookmarks: [], devices: [{ id: 'device-1', name: 'Tévé', device_type: 'web' }, { id: 'phone', name: 'Telefon', device_type: 'android' }, { id: 'box', name: 'Doboz', device_type: 'AndroidStb' }], pin: '', favourites: [2, 42], order: [], refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
+  const fake: Fake = { url: '', seen: { renewals: [], open: [], beacons: 0, registrations: 0, accounts: 0, pieces: 0, guide: [], rolls: [] }, bookmarks: [], devices: [{ id: 'device-1', name: 'Tévé', device_type: 'web' }, { id: 'phone', name: 'Telefon', device_type: 'android' }, { id: 'box', name: 'Doboz', device_type: 'AndroidStb' }], pin: '', favourites: [2, 42], order: [], demo: false, refresh: jwt('refresh1'), once: {}, slowRoll: 0, refuse: false, down: false, stop: () => server.close() };
 
   const server = http.createServer((req, res) => {
     if (fake.down) return req.socket.destroy();
@@ -73,6 +76,8 @@ export function startFake(port = 0): Promise<Fake> {
         if (req.headers.bff_token !== access) return json({ message: 'token expired' }, 401);
       }
       if (path.indexOf('/v1/') === 0 && req.headers.authorizationtoken !== access) return json({ result: 'failure', response: { code: 401, message: 'token' } });
+      const made = fake.demo ? demo(path, q, fake.url) : undefined;
+      if (made) return json(made);
       switch (path) {
         case '/epg':
           res.writeHead(200, { 'Set-Cookie': ['deviceId=device-1; Path=/', 'sessionId=session-1; Path=/'] });
@@ -151,13 +156,15 @@ export function startFake(port = 0): Promise<Fake> {
           return json({});
         }
         case '/v1/client/registrations': fake.seen.registrations++; return amp({});
-        case '/v1/client/roll':
+        case '/v1/client/roll': {
           if (fake.refuse) return json({ result: 'failure', response: { code: '3097', message: 'refused' } });
-          fake.seen.rolls.push(JSON.parse(Buffer.concat(parts).toString()).roll);
+          const roll = JSON.parse(Buffer.concat(parts).toString()).roll as { isLive: boolean };
+          fake.seen.rolls.push(roll);
           return void setTimeout(() => {
             fake.seen.open.push(q.get('sessionId')!);
-            amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd?c=' + q.get('mediaId') + '&device=mgr_live_dash_sd_reach_wv3_v2&start=LIVE&end=END', package_type: 'DASH', beacon_interval: 240 });
+            amp({ cdns: { cdn: [{ base_uri: fake.url + '/angel-one/' }] }, manifest_uri: '/dash.mpd?c=' + q.get('mediaId') + (roll.isLive ? '' : '&whole=1') + '&device=mgr_live_dash_sd_reach_wv3_v2&start=LIVE&end=END', package_type: 'DASH', beacon_interval: 240 });
           }, fake.slowRoll);
+        }
         case '/v1/client/beacons':
           fake.seen.beacons++;
           if (JSON.parse(Buffer.concat(parts).toString()).beacon.complete) fake.seen.open = fake.seen.open.filter((s) => s !== q.get('sessionId'));
@@ -199,10 +206,12 @@ export function startFake(port = 0): Promise<Fake> {
             fake.seen.pieces++;
             return res.end(box);
           }
+          if (fake.demo && path === '/angel-one/dash.mpd') return void streamFile('dash.mpd').then((d) => res.end(demoLong(d.toString(), q.has('whole') ? 60 : 1)));
           if (path.indexOf('/angel-one/') === 0) return sendStream(path.slice(11), req, res);
           const logo = path.match(/^\/logo\/(\d+)\.svg$/);
           if (!logo) { res.writeHead(404); return res.end(); }
           res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+          if (fake.demo) return res.end(demoLogo(Number(logo[1])));
           return res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><rect width="200" height="120" rx="24" fill="hsl(${Number(logo[1]) * 47 % 360},55%,45%)"/></svg>`);
         }
       }

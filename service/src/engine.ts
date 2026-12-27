@@ -10,7 +10,8 @@ import { createGuide } from './guide';
 import { createHttp } from './http';
 import { createLog } from './log';
 import { createLogin } from './login';
-import { createLoginPage, LOGIN_PORT } from './loginPage';
+import { createHomePage, HOME_PORT } from './homePage';
+import { createLoginPage } from './loginPage';
 import { AMP, createPlayback } from './playback';
 import { createPositions, SavedPosition } from './positions';
 import { createProxy } from './proxy';
@@ -18,6 +19,7 @@ import { readBody, send } from './respond';
 import { createSearch } from './search';
 import { openStore } from './state';
 import { BASE, createTelekom } from './telekom';
+import { createTransfer } from './transfer';
 import { EngineError } from './util';
 
 declare const VERSION: string;
@@ -32,6 +34,8 @@ export interface Options {
   amp?: string;
   port?: number;
   loginPort?: number;
+  /** What every address has to begin with, so that other programs and pages on the TV are kept out. */
+  key?: string;
 }
 export interface Engine {
   start(done: (error: Error | null) => void): void;
@@ -55,8 +59,9 @@ export function createEngine(o: Options): Engine {
   const account = createAccount(login, telekom), search = createSearch(login, channels, guide, log);
   const breaks = createBreaks(net, log, path.join(path.dirname(o.stateFile), 'cuts'), playback.address);
   const positions = createPositions(login, channels);
-  const page = createLoginPage(login, log, o.loginPort || LOGIN_PORT);
-  const media = createProxy(net, log, base);
+  const home = createHomePage(log, o.loginPort || HOME_PORT);
+  const loginPage = createLoginPage(login, log, home), transfer = createTransfer(home);
+  const media = createProxy(net, log, base, o.key ? '/' + o.key : '');
 
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = (req.url || '').split('?')[0]!, route = req.method + ' ' + url;
@@ -70,7 +75,10 @@ export function createEngine(o: Options): Engine {
         const status: Status = { loggedIn: login.loggedIn(), version: VERSION, node: process.version };
         return ok(status);
       }
-      case 'GET /api/login-page': return ok(await page.open());
+      case 'GET /api/login-page': return ok(await loginPage.open());
+      case 'POST /api/transfer': return ok(await transfer.open((JSON.parse(await body()) as { file: string }).file));
+      case 'GET /api/transfer': return ok({ file: transfer.sent() });
+      case 'POST /api/close-transfer': transfer.close(); return ok({});
       case 'GET /api/channels':
         return ok((await channels.list()).map(({ mediaId, stationId, ...shown }) => shown));
       case 'GET /api/guide': return ok(await guide.between(Number(query.get('from')), Number(query.get('to'))));
@@ -107,6 +115,11 @@ export function createEngine(o: Options): Engine {
   }
 
   const server = http.createServer((req, res) => {
+    if (o.key) {
+      const start = '/' + o.key + '/';
+      if ((req.url || '').indexOf(start) !== 0) return send(res, 403, '{}');
+      req.url = req.url!.slice(start.length - 1);
+    }
     handle(req, res).catch((e: Error) => {
       log((req.url || '').split('?')[0] + ': ' + e.message);
       if (res.headersSent) return;
@@ -116,7 +129,7 @@ export function createEngine(o: Options): Engine {
     });
   });
 
-  const stop = () => { page.close(); breaks.rest(); return playback.stop(); };
+  const stop = () => { home.close(); breaks.rest(); return playback.stop(); };
   return {
     start(done) {
       if (server.listening) return done(null);

@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.dash.js';
 import type { Channel, Programme, Stream } from '../../shared/api';
-import { api, ApiError, log, SERVICE } from './api';
+import { api, ApiError, log, service } from './api';
 import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
 import { createKeys, psshIn } from './keys';
@@ -64,9 +64,9 @@ export function explain(e: unknown): Problem {
 
 /** Media goes through the service, which adds the headers and certificates that Telekom's servers need. */
 export function proxied(uri: string): string {
-  if (uri.indexOf(SERVICE) === 0) return uri;
+  if (uri.indexOf(service()) === 0) return uri;
   const u = new URL(uri);
-  return `${SERVICE}/p/${u.protocol.slice(0, -1)}/${u.host}${u.pathname}${u.search}`;
+  return `${service()}/p/${u.protocol.slice(0, -1)}/${u.host}${u.pathname}${u.search}`;
 }
 
 function report(e: unknown, what = 'PLAYER ERROR'): void {
@@ -128,7 +128,8 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
   let address = '', folder = '';
   /** The keys that a stream needed last time. */
   const lastKeys = new Map<string, { at: number; psshs: Set<string> }>();
-  const bare = (uri: string) => uri.split('?')[0]!;
+  // Without the service's key, which is another one each time.
+  const bare = (uri: string) => uri.split('?')[0]!.replace(service(), '');
   try {
     // The channel that played last is likely to be the first one now.
     const [stream, ...known] = JSON.parse(keysNote.get() || '[]') as string[];
@@ -155,7 +156,7 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
         firstPieces(xml, response.uri).forEach((piece) => { void psshOf(piece).then((pssh) => { if (!pssh || mine !== address) return; remember(mine, pssh); keys.need(pssh); }); });
       }
       response.data = new TextEncoder().encode(simple(xml)).buffer as ArrayBuffer;
-    } else if (type === SEGMENT && folder && response.uri.indexOf(folder) === 0) {
+    } else if (type === SEGMENT && folder && bare(response.uri).indexOf(folder) === 0) {
       // A programme's key may change on the way.
       const pssh = psshIn(response.data instanceof ArrayBuffer ? new Uint8Array(response.data) : new Uint8Array(response.data.buffer, response.data.byteOffset, response.data.byteLength));
       if (pssh) keys.need(pssh);

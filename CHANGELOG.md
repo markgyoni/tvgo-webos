@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new minor version may change how things work.
 
+## 0.1.1 (2026-12-27)
+
+- Export your settings to a file with your phone or computer, and import them again: Settings, Account. The file never holds your login, nor what is on your Telekom account.
+- Damaged settings no longer keep the app from working, and settings now carry a format number, so that later versions can convert them.
+- Only the app can use its background service: other pages and programs on the TV are refused.
+- Wrong codes in the login page's address now count towards its limit too.
+- The buttons while watching show their whole names.
+
 ## 0.1.0 (2026-12-27)
 
 The first release.

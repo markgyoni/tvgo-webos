@@ -1,14 +1,12 @@
 // Reminders for programmes that have not begun yet. They are kept on the TV and work while the app is open.
 import { createSignal } from 'solid-js';
 import type { Programme } from '../../shared/api';
-import { remindersNote } from './settings';
+import { listIn, remindersNote } from './settings';
 
 export interface Reminder { channel: string; start: number; end: number; title: string }
 const EARLY = 60000;
 
-export function parse(saved: string | null, now: number): Reminder[] {
-  try { return (JSON.parse(saved || '[]') as Reminder[]).filter((r) => r.channel && r.end > now); } catch (e) { return []; }
-}
+export const parse = (saved: string | null, now: number): Reminder[] => listIn<Reminder>(saved, (r) => !!r.channel && !!r.title && r.start > 0 && r.end > now);
 const [reminders, set] = createSignal(parse(remindersNote.get(), Date.now()));
 const save = (list: Reminder[]) => { set(list); remindersNote.set(JSON.stringify(list)); };
 const same = (channel: string, start: number) => (r: Reminder) => r.channel === channel && r.start === start;

@@ -9,6 +9,8 @@ import { createEngine, Engine } from '../src/engine';
 import { freshFor } from '../src/guide';
 import { mask } from '../src/log';
 import { texts } from '../src/loginPage';
+import { FILE_LIMIT, readFile, writeFile } from '../../shared/settingsFile';
+import { texts as transferTexts } from '../src/transfer';
 import { askFullHd } from '../src/playback';
 import { State } from '../src/state';
 import { DAY, HOUR } from '../src/util';
@@ -66,6 +68,52 @@ test('locks the login page after ten wrong codes', false, async () => {
   const code: string = (await call(HERE + '/api/login-page')).json.code;
   for (let i = 0; i < 10; i++) await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=1');
   assert.ok((await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=' + code)).text.indexOf(texts.hu.locked) > 0);
+});
+
+test('gives settings to a phone and takes them back', true, async ({ logFile, stateFile }) => {
+  const mine = writeFile({ theme: 'light' }), page = (await call(HERE + '/api/transfer', JSON.stringify({ file: mine }))).json, at = `http://127.0.0.1:${LOGIN_PORT}`, c = '?c=' + page.code;
+  const t = transferTexts.hu, sent = async () => (await call(HERE + '/api/transfer')).json.file;
+  assert.ok((await call(at + '/')).text.indexOf('type="file"') < 0, 'nothing without the code');
+  assert.strictEqual((await call(at + '/settings')).status, 403);
+  assert.strictEqual((await call(at + '/settings?c=1', mine)).status, 403);
+  assert.ok((await call(at + '/' + c)).text.indexOf(t.save) > 0);
+  const got = await call(at + '/settings' + c);
+  assert.strictEqual(got.text, mine);
+  assert.ok(/^attachment; filename="tvgo-webos-settings-[\d-]+\.json"$/.test(String(got.headers['content-disposition'])));
+  assert.strictEqual((await call(at + '/settings' + c, 'a holiday photo')).text, t.fileForeign);
+  assert.strictEqual((await call(at + '/settings' + c, JSON.stringify({ app: 'TVGO-WebOS', format: 99, settings: {} }))).text, t.fileNewer);
+  assert.strictEqual((await call(at + '/settings' + c, 'x'.repeat(FILE_LIMIT + 1), { 'Content-Length': String(FILE_LIMIT + 1) })).status, 413);
+  assert.strictEqual(await sent(), null);
+  assert.strictEqual((await call(at + '/settings' + c, mine)).text, t.done);
+  assert.deepStrictEqual(readFile(await sent()), { settings: { theme: 'light' } });
+  assert.strictEqual(await sent(), null, 'only once');
+  // Asking for the other page closes this one, and its code is of no use there.
+  const login = (await call(HERE + '/api/login-page')).json;
+  assert.notStrictEqual(login.code, page.code);
+  assert.strictEqual((await call(at + '/settings?c=' + login.code)).status, 404);
+  await call(HERE + '/api/transfer', JSON.stringify({ file: mine }));
+  await call(HERE + '/api/close-transfer', '{}');
+  await assertRejects(call(at + '/'), 'the page closes');
+  assert.ok(fs.existsSync(stateFile) && fs.readFileSync(logFile, 'utf8').indexOf(page.code) < 0, 'no code in the log');
+});
+
+test('counts wrong codes in the address too', false, async () => {
+  const code: string = (await call(HERE + '/api/login-page')).json.code, at = `http://127.0.0.1:${LOGIN_PORT}/?c=`;
+  assert.ok((await call(at + code)).text.indexOf(`value="${code}"`) > 0);
+  for (let i = 0; i < 10; i++) await call(at + i);
+  assert.ok((await call(at + code)).text.indexOf(`value="${code}"`) < 0);
+});
+
+test('answers only those who know its key', false, async ({ fake, stateFile }) => {
+  const engine = createEngine({ stateFile, certs: path.join(__dirname, '../service/certs'), port: PORT + 2, base: fake.url, key: 'secret' }), at = `http://127.0.0.1:${PORT + 2}`, host = fake.url.slice(7);
+  await new Promise<void>((ok, no) => engine.start((e) => (e ? no(e) : ok())));
+  try {
+    assert.strictEqual((await call(at + '/api/status')).status, 403);
+    assert.strictEqual((await call(`${at}/p/http/${host}/media/segment`)).status, 403);
+    assert.strictEqual((await call(at + '/secret/api/status')).json.loggedIn, false);
+    assert.strictEqual((await call(`${at}/secret/p/http/${host}/media/segment`)).text, 'segment');
+    assert.strictEqual((await call(`${at}/secret/p/http/${host}/media/moved`)).headers.location, `/secret/p/http/${host}/media/segment?x=1`);
+  } finally { await engine.end(); }
 });
 
 test('uses each refresh token once', true, async ({ fake, state }) => {
