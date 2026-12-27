@@ -1,19 +1,15 @@
-import { createEffect, createResource, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { api, leave, log } from './api';
-import { Qr } from './CodeScreen';
 import { t } from './i18n';
 import { useLayer } from './nav';
 import { explain } from './player';
 import { enter, setChecking } from './state';
 import { setProblem } from './watch';
 
-/** Log in here, on Telekom's own page, or with a phone. */
+/** Log in here, on Telekom's own page. */
 export function Login() {
   let root!: HTMLDivElement;
   useLayer(() => root, leave);
-  const [page] = createResource(async () => {
-    try { return await api.loginPage(); } catch (e) { setProblem({ ...explain(e), retrying: false }); return undefined; }
-  });
   const [opening, setOpening] = createSignal(false), [failed, setFailed] = createSignal(false);
   createEffect(() => { if (opening()) setFailed(false); });
   async function here(): Promise<void> {
@@ -44,15 +40,7 @@ export function Login() {
       <p>{t('loginHere')}</p>
       <Show when={failed()}><p class="trouble" role="alert">{t('loginFailed')}</p></Show>
       <button data-nav data-first class="main" onClick={here}>{t(opening() ? 'loading' : 'loginTitle')}</button>
-      <button data-nav onClick={() => setChecking(true)}>{t('check')}</button>
     </div>
-    <div class="scan">
-      <Show when={page()}>{(p) => <>
-        <p>{t('loginPhone')}</p>
-        <Qr text={p().qr} />
-        <p>{p().address}</p>
-        <p>{t('loginCode')}: <b class="code">{p().code}</b></p>
-      </>}</Show>
-    </div>
+    <button data-nav class="corner" onClick={() => setChecking(true)}>{t('check')}</button>
   </div>;
 }

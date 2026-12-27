@@ -78,7 +78,7 @@ export function createTransfer(home: Home): Transfer {
     open(settings) {
       file = settings;
       arrived = null;
-      return home.open('settings', answer);
+      return home.open(answer);
     },
     sent() { const text = arrived; arrived = null; return text; },
     close: () => home.close(),

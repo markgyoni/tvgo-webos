@@ -14,7 +14,7 @@ function qrPath(text: string): { size: number; path: string } {
   return { size, path };
 }
 
-export function Qr(p: { text: string }) {
+function Qr(p: { text: string }) {
   const qr = () => qrPath(p.text);
   return <svg viewBox={`-4 -4 ${qr().size + 8} ${qr().size + 8}`} shape-rendering="crispEdges"><path d={qr().path} /></svg>;
 }
@@ -26,13 +26,13 @@ export function CodeScreen(p: { page: HomePage; heading: Text; about: Text; chil
       <h1>{t(p.heading)}</h1>
       <p>{t(p.about)}</p>
       <p class="big">{p.page.address}</p>
-      <p>{t('loginCode')}</p>
+      <p>{t('code')}</p>
       <p class="big code">{p.page.code}</p>
       {p.children}
     </div>
     <div class="scan">
       <Qr text={p.page.qr} />
-      <p>{t('loginScan')}</p>
+      <p>{t('scanCode')}</p>
     </div>
   </>;
 }

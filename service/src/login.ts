@@ -9,11 +9,9 @@ export interface Login {
   loggedIn(): boolean;
   /** Telekom's login page. It ends on robots.txt, with the tokens in the address. */
   url(): Promise<string>;
-  /** Accepts the final address of the login page, or a bare refresh token. */
-  accept(text: string): Promise<void>;
-  /** For a login on the TV: the address to open. Then `finish` works, once. */
+  /** The address to open for a login. Then `finish` works, once. */
   begin(): Promise<string>;
-  /** Accepts the final address of a login that was begun on the TV. */
+  /** Accepts the final address of a login that was begun. */
   finish(address: string): Promise<void>;
   /** Whether the last `finish` came to nothing. */
   failed(): boolean;
@@ -103,10 +101,9 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
   const url = async () => plain((await tenant()).login_url).replace('${redirectUri}', encodeURIComponent(telekom.base + '/robots.txt'));
 
   let failed = false;
-  async function accept(text: string): Promise<void> {
-    const s = text.trim(), m = s.match(/refresh_token=([^&#\s]+)/);
-    const t = m ? decodeURIComponent(m[1]!) : s;
-    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) throw new EngineError('badAddress', 'No login found in that text');
+  async function accept(address: string): Promise<void> {
+    const m = address.match(/refresh_token=([^&#\s]+)/), t = m ? decodeURIComponent(m[1]!) : '';
+    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) throw new EngineError('badAddress', 'No login found in that address');
     st.refresh_token = t;
     delete st.access_token;
     delete st.account;
@@ -123,7 +120,6 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
   return {
     loggedIn: () => !!st.refresh_token,
     url,
-    accept,
     async begin() {
       const address = await url();
       // Without a network the TV would show an error page of its own, with no way back.

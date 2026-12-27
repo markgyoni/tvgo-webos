@@ -1,4 +1,4 @@
-// The page that the TV opens on the home network, for a phone or computer: to log in, or to export and import settings.
+// The page that the TV opens on the home network, for a phone or computer to export and import settings.
 // It is there only while its screen shows, and does nothing without the code from that screen.
 import * as crypto from 'crypto';
 import * as http from 'http';
@@ -14,8 +14,8 @@ const STYLE = `:root{--bg:#fff;--fg:#1b1a1f;--field:#f3f1f4;--bad:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#131217;--fg:#f4f2f5;--field:#25232b;--bad:#ff8a80}}
 body{font:17px/1.5 system-ui,sans-serif;max-width:34em;margin:1.5em auto;padding:0 1em;background:var(--bg);color:var(--fg)}
 a.b,button{display:block;box-sizing:border-box;width:100%;padding:.9em;border:0;border-radius:.6em;background:#e20074;color:#fff;font:inherit;font-weight:600;text-align:center;text-decoration:none}
-textarea,input{box-sizing:border-box;width:100%;font:inherit;padding:.6em;margin:.3em 0 1em;background:var(--field);color:var(--fg);border:1px solid #8886;border-radius:.6em}
-textarea{height:7em}label.b{cursor:pointer}label.b input{position:absolute;opacity:0;width:1px;height:1px;padding:0}li{margin:1em 0}.e{color:var(--bad)}`;
+input{box-sizing:border-box;width:100%;font:inherit;padding:.6em;margin:.3em 0 1em;background:var(--field);color:var(--fg);border:1px solid #8886;border-radius:.6em}
+label.b{cursor:pointer}label.b input{position:absolute;opacity:0;width:1px;height:1px;padding:0}.e{color:var(--bad)}`;
 
 export const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -35,30 +35,31 @@ export interface Visit {
   route: string;
   url: URL;
   lang: 'hu' | 'en';
-  /** The code in the address, as after scanning it. */
+  /** The code in the address, compared with the one on the TV. The wrong ones are counted. */
   code: Verdict | 'none';
-  /** Compares a code with the one on the TV; the wrong ones are counted. */
-  check(code: string): Verdict;
   /** Answers with a page. */
   out(status: number, title: string, body: string): void;
 }
 export interface Home {
-  /** Opens the page of this name, or gives the one that is open already. Another one closes. */
-  open(name: string, answer: (v: Visit) => Promise<void> | void): Promise<HomePage>;
+  /** Opens the page, or gives the one that is open already. */
+  open(answer: (v: Visit) => Promise<void> | void): Promise<HomePage>;
   close(): void;
 }
 
 export function createHomePage(log: Log, port: number): Home {
-  let now: { name: string; server: http.Server; info: Promise<HomePage> } | null = null;
+  let now: { server: http.Server; info: Promise<HomePage> } | null = null;
+  /** The last page has let go of the port, which two at once cannot have. */
+  let closed: Promise<unknown> = Promise.resolve();
 
   function close(): void {
     const old = now;
     now = null;
     // One that is still opening closes once it is open.
-    if (old) old.info.then(() => old.server.close(), () => undefined);
+    if (old) closed = old.info.then(() => old.server.close(), () => undefined);
   }
 
-  function open(name: string, answer: (v: Visit) => Promise<void> | void): Promise<HomePage> {
+  function open(answer: (v: Visit) => Promise<void> | void): Promise<HomePage> {
+    if (now) return now.info;
     const code = String(100000 + crypto.randomBytes(4).readUInt32BE(0) % 900000);
     let tries = 0;
     const check = (given: string): Verdict => (tries >= TRIES ? 'locked' : given === code ? 'right' : (tries++, 'wrong'));
@@ -75,32 +76,23 @@ export function createHomePage(log: Log, port: number): Home {
           `<title>${title}</title><style>${STYLE}</style><h1>${title}</h1>${body}`);
       };
       const given = url.searchParams.get('c');
-      Promise.resolve().then(() => answer({ req, res, route: req.method + ' ' + url.pathname, url, lang, code: given === null ? 'none' : check(given), check, out })).catch((e: Error) => {
-        log(`${name} page: ${e.message}`);
+      Promise.resolve().then(() => answer({ req, res, route: req.method + ' ' + url.pathname, url, lang, code: given === null ? 'none' : check(given), out })).catch((e: Error) => {
+        log(`settings page: ${e.message}`);
         if (!res.headersSent) { res.writeHead(500); res.end('Error'); }
       });
     });
-    const info = new Promise<HomePage>((ok, no) => {
+    const info = closed.then(() => new Promise<HomePage>((ok, no) => {
       server.on('error', no);
       server.listen(port, '0.0.0.0', () => {
         const address = `http://${lanAddress()}:${port}/`;
-        log(`${name} page open at ${address}`);
+        log(`settings page open at ${address}`);
         ok({ address, code, qr: `${address}?c=${code}` });
       });
-    });
-    const mine = now = { name, server, info };
+    }));
+    const mine = now = { server, info };
     info.catch(() => { if (now === mine) now = null; });
     return info;
   }
 
-  return {
-    close,
-    open(name, answer) {
-      if (now && now.name === name) return now.info;
-      const old = now;
-      close();
-      // Two at once cannot have the port.
-      return old ? old.info.then(() => undefined, () => undefined).then(() => (now && now.name === name ? now.info : open(name, answer))) : open(name, answer);
-    },
-  };
+  return { open, close };
 }

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new minor version may change how things work.
 
+## 0.2.1 (2026-12-27)
+
+- You now log in only on the TV, on Telekom's own page. Logging in with a phone is gone.
+- The Check page button on the login screen is in the bottom right corner.
+
 ## 0.2.0 (2026-12-27)
 
 - Log in on the TV itself, on Telekom's own page, with nothing to copy. Your password goes only to Telekom.

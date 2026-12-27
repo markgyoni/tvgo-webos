@@ -13,7 +13,7 @@ async function start() {
   // An address that is nobody's.
   await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     const real = window.fetch;
-    window.fetch = (u, o) => real.call(window, u, o).then((r) => !/login-page|transfer$/.test(String(u)) || !r.ok ? r : r.json().then((d) => new Response(JSON.stringify(d.address ? { address: 'http://192.168.1.50:47913/', code: '482915', qr: 'http://192.168.1.50:47913/?c=482915' } : d))));` });
+    window.fetch = (u, o) => real.call(window, u, o).then((r) => !/transfer$/.test(String(u)) || !r.ok ? r : r.json().then((d) => new Response(JSON.stringify(d.address ? { address: 'http://192.168.1.50:47913/', code: '482915', qr: 'http://192.168.1.50:47913/?c=482915' } : d))));` });
   await p.run('location.reload()');
   const press = async (...keys) => { for (const k of keys) { await p.key(k); await wait(120); } };
   return {
@@ -90,6 +90,6 @@ await withService(['--demo', '--pin'], async () => {
 });
 await withService(['--demo', '--login'], async () => {
   const p = await start();
-  try { await p.until('the code', `!!document.querySelector('.code')`); await p.press('up'); await p.take('login'); } finally { await p.close(); } // the key: without one the page has no focus to show
+  try { await p.until('the login', `!!document.querySelector('.login')`); await p.press('up'); await p.take('login'); } finally { await p.close(); } // the key: without one the page has no focus to show
 });
 process.exit();

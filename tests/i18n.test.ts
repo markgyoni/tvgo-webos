@@ -2,10 +2,9 @@ import { globSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { texts } from '../app/src/i18n';
 import { languageOf } from '../app/src/settings';
-import { texts as loginTexts } from '../service/src/loginPage';
 import { texts as transferTexts } from '../service/src/transfer';
 
-test.each([['app', texts], ['login page', loginTexts], ['settings page', transferTexts]] as const)('%s: every text is in both languages', (_, { hu, en }) => {
+test.each([['app', texts], ['settings page', transferTexts]] as const)('%s: every text is in both languages', (_, { hu, en }) => {
   expect(Object.keys(en).sort()).toEqual(Object.keys(hu).sort());
   for (const [key, text] of [...Object.entries(hu), ...Object.entries(en)]) expect(text.trim(), key).not.toBe('');
 });

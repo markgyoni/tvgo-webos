@@ -8,7 +8,6 @@ import { Breaks, Channel, Device, Found, PlayRequest, Position, Programme, Strea
 import { createEngine, Engine } from '../src/engine';
 import { freshFor } from '../src/guide';
 import { mask } from '../src/log';
-import { texts } from '../src/loginPage';
 import { FILE_LIMIT, readFile, writeFile } from '../../shared/settingsFile';
 import { texts as transferTexts } from '../src/transfer';
 import { askFullHd } from '../src/playback';
@@ -17,7 +16,7 @@ import { DAY, HOUR } from '../src/util';
 import { Fake, startFake } from './fakeTelekom';
 
 // Each Node version gets its own ports, so that they can run at the same time.
-const PORT = Number(process.env.TEST_PORT || 47820), LOGIN_PORT = PORT + 1, HERE = 'http://127.0.0.1:' + PORT;
+const PORT = Number(process.env.TEST_PORT || 47820), HOME_PORT = PORT + 1, HERE = 'http://127.0.0.1:' + PORT;
 interface Reply { status: number; headers: http.IncomingHttpHeaders; text: string; json: any }
 function call(url: string, body?: string, headers?: Record<string, string>): Promise<Reply> {
   return new Promise((ok, no) => {
@@ -42,30 +41,11 @@ test('masks tokens in the log', false, async () => {
   assert.strictEqual(s, 'x#access_token=***&refresh_token=***&y=1 ***');
 });
 
-test('logs in through the page on the home network', false, async ({ fake, state, logFile }) => {
-  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, false);
-  const refused = await call(HERE + '/api/channels');
-  assert.strictEqual(refused.json.code, 'notLoggedIn');
-  assert.strictEqual(refused.json.needLogin, true);
-  const [page, same] = await Promise.all([call(HERE + '/api/login-page'), call(HERE + '/api/login-page')]);
-  assert.strictEqual(page.json.code, same.json.code);
-  const at = `http://127.0.0.1:${LOGIN_PORT}`, code: string = page.json.code, token = fake.refresh;
-  const send = (address: string, c: string) => call(at + '/login', `address=${encodeURIComponent(address)}&code=${c}`);
-  assert.ok((await call(at + '/')).text.indexOf(texts.hu.step1) > 0);
-  assert.ok((await call(at + '/', undefined, { 'Accept-Language': 'en-GB' })).text.indexOf(texts.en.step1) > 0);
-  assert.strictEqual((await send(token, '1')).status, 403);
-  assert.ok((await send('nothing here', code)).text.indexOf(texts.hu.badAddress) > 0);
-  assert.ok((await send('eyJold.eyJold.old', code)).text.indexOf(texts.hu.loginExpired) > 0);
-  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, false);
-  assert.strictEqual((await send(`https://x/robots.txt#access_token=x&refresh_token=${token}`, code)).status, 200);
-  assert.strictEqual((await call(HERE + '/api/status')).json.loggedIn, true);
-  assert.strictEqual(state().refresh_token, fake.refresh, 'the new token is saved');
-  await assertRejects(call(at + '/'), 'the login page closes');
-  assert.strictEqual(fs.readFileSync(logFile, 'utf8').indexOf('eyJ'), -1, 'no token in the log');
-});
-
 test('logs in on the TV', false, async ({ fake, state, logFile }) => {
   const finish = (token: string) => call(HERE + '/api/finish-login', JSON.stringify({ address: `https://x/robots.txt?a=b#access_token=x&refresh_token=${token}` })), status = async () => (await call(HERE + '/api/status')).json;
+  const refused = (await call(HERE + '/api/channels')).json;
+  assert.strictEqual(refused.code, 'notLoggedIn');
+  assert.strictEqual(refused.needLogin, true);
   assert.strictEqual((await finish(fake.refresh)).json.code, 'badAddress', 'nobody asked for it');
   assert.strictEqual((await status()).loggedIn, false);
   const begun = await call(HERE + '/api/begin-login', '{}');
@@ -73,6 +53,8 @@ test('logs in on the TV', false, async ({ fake, state, logFile }) => {
   assert.strictEqual((await finish('eyJold.eyJold.old')).json.code, 'loginExpired');
   assert.strictEqual((await status()).loginFailed, true);
   assert.strictEqual((await finish(fake.refresh)).json.code, 'badAddress', 'only once');
+  await call(HERE + '/api/begin-login', '{}');
+  assert.strictEqual((await call(HERE + '/api/finish-login', JSON.stringify({ address: 'https://x/robots.txt?error=1' }))).json.code, 'badAddress', 'no login in it');
   await call(HERE + '/api/begin-login', '{}');
   assert.strictEqual((await status()).loginFailed, false);
   assert.strictEqual((await finish(fake.refresh)).status, 200);
@@ -96,14 +78,8 @@ test('does not open the login on the TV without a network', false, async ({ fake
   assert.strictEqual((await call(HERE + '/api/channels')).status, 200);
 });
 
-test('locks the login page after ten wrong codes', false, async () => {
-  const code: string = (await call(HERE + '/api/login-page')).json.code;
-  for (let i = 0; i < 10; i++) await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=1');
-  assert.ok((await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=' + code)).text.indexOf(texts.hu.locked) > 0);
-});
-
 test('gives settings to a phone and takes them back', true, async ({ logFile, stateFile }) => {
-  const mine = writeFile({ theme: 'light' }), page = (await call(HERE + '/api/transfer', JSON.stringify({ file: mine }))).json, at = `http://127.0.0.1:${LOGIN_PORT}`, c = '?c=' + page.code;
+  const mine = writeFile({ theme: 'light' }), page = (await call(HERE + '/api/transfer', JSON.stringify({ file: mine }))).json, at = `http://127.0.0.1:${HOME_PORT}`, c = '?c=' + page.code;
   const t = transferTexts.hu, sent = async () => (await call(HERE + '/api/transfer')).json.file;
   assert.ok((await call(at + '/')).text.indexOf('type="file"') < 0, 'nothing without the code');
   assert.strictEqual((await call(at + '/settings')).status, 403);
@@ -119,21 +95,26 @@ test('gives settings to a phone and takes them back', true, async ({ logFile, st
   assert.strictEqual((await call(at + '/settings' + c, mine)).text, t.done);
   assert.deepStrictEqual(readFile(await sent()), { settings: { theme: 'light' } });
   assert.strictEqual(await sent(), null, 'only once');
-  // Asking for the other page closes this one, and its code is of no use there.
-  const login = (await call(HERE + '/api/login-page')).json;
-  assert.notStrictEqual(login.code, page.code);
-  assert.strictEqual((await call(at + '/settings?c=' + login.code)).status, 404);
-  await call(HERE + '/api/transfer', JSON.stringify({ file: mine }));
   await call(HERE + '/api/close-transfer', '{}');
   await assertRejects(call(at + '/'), 'the page closes');
   assert.ok(fs.existsSync(stateFile) && fs.readFileSync(logFile, 'utf8').indexOf(page.code) < 0, 'no code in the log');
 });
 
-test('counts wrong codes in the address too', false, async () => {
-  const code: string = (await call(HERE + '/api/login-page')).json.code, at = `http://127.0.0.1:${LOGIN_PORT}/?c=`;
-  assert.ok((await call(at + code)).text.indexOf(`value="${code}"`) > 0);
-  for (let i = 0; i < 10; i++) await call(at + i);
-  assert.ok((await call(at + code)).text.indexOf(`value="${code}"`) < 0);
+test('locks the settings page after ten wrong codes', true, async () => {
+  const open = async (): Promise<string> => (await call(HERE + '/api/transfer', JSON.stringify({ file: '{}' }))).json.code;
+  const [code, same] = await Promise.all([open(), open()]), at = `http://127.0.0.1:${HOME_PORT}/`;
+  assert.strictEqual(code, same);
+  assert.ok((await call(at, undefined, { 'Accept-Language': 'en-GB' })).text.indexOf(transferTexts.en.code) > 0);
+  assert.strictEqual((await call(at + '?c=' + code)).status, 200);
+  for (let i = 0; i < 10; i++) await call(at + '?c=' + i);
+  const locked = await call(at + '?c=' + code);
+  assert.strictEqual(locked.status, 403);
+  assert.ok(locked.text.indexOf(transferTexts.hu.locked) > 0);
+  // Opened again at once, it has another code.
+  await call(HERE + '/api/close-transfer', '{}');
+  const next = await open();
+  assert.notStrictEqual(next, code);
+  assert.strictEqual((await call(at + '?c=' + next)).status, 200);
 });
 
 test('answers only those who know its key', false, async ({ fake, stateFile }) => {
@@ -469,7 +450,7 @@ async function assertRejects(p: Promise<unknown>, what: string): Promise<void> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvgo-test-')), stateFile = path.join(dir, 'state.json'), logFile = path.join(dir, 'log.txt');
     const fake = await startFake();
     if (loggedIn) fs.writeFileSync(stateFile, JSON.stringify({ refresh_token: fake.refresh }));
-    const engine = createEngine({ stateFile, logFile, certs: path.join(__dirname, '../service/certs'), port: PORT, loginPort: LOGIN_PORT, base: fake.url, amp: fake.url + '/' });
+    const engine = createEngine({ stateFile, logFile, certs: path.join(__dirname, '../service/certs'), port: PORT, homePort: HOME_PORT, base: fake.url, amp: fake.url + '/' });
     await new Promise<void>((ok, no) => engine.start((e) => (e ? no(e) : ok())));
     try {
       await run({ fake, engine, stateFile, logFile, state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')), play: (id, programme) => call(HERE + '/api/play', JSON.stringify({ id, programme })) });

@@ -195,6 +195,9 @@ p.device { background: none; }
 
 .login { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: var(--page); }
 .login .how { width: 860px; margin-right: 120px; }
+/* With nothing beside it, in the middle. */
+.login .how:last-of-type { margin-right: 0; }
+.login .corner { position: absolute; right: 80px; bottom: 60px; }
 .login h1 { font-size: 72px; margin-bottom: 24px; }
 .login p { color: var(--quiet); }
 .login .big { margin: 8px 0 40px; font-size: 56px; font-weight: bold; color: var(--text); white-space: nowrap; }
@@ -205,13 +208,10 @@ p.device { background: none; }
 .login .main { min-width: 320px; margin: 40px 20px 0 0; text-align: center; }
 .login .trouble { margin-top: 28px; color: var(--mark); }
 .login .scan p { font-size: 30px; }
-.login .scan p + svg { width: 360px; height: 360px; margin: 24px auto; }
-.login .scan .code { letter-spacing: 6px; color: var(--text); }
 
 .transfer { z-index: 2; }
 .transfer .big { margin-bottom: 28px; }
 .transfer .trouble { margin-bottom: 28px; color: var(--mark); }
-.offer { margin-right: 0; }
 .offer ul { margin: 16px 0 40px; padding: 0; list-style: none; font-size: 36px; line-height: 52px; }
 .offer button { margin-right: 20px; }
 .login button, .check button { padding: 0 48px; height: 84px; border-radius: 16px; background: var(--raised); }

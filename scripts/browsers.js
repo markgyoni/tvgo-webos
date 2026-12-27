@@ -484,7 +484,7 @@ async function recover(b, tell, gathered, last) {
       await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent === 'Log out').focus()`);
       await p.key('ok'); await p.until('the question', focus('.dialog'));
       await p.key('left'); await p.key('ok');
-      await p.until('the login code', `/^\\d{6}$/.test($text('.code')) && !document.querySelector('.menu') && document.querySelector('video').readyState === 0`);
+      await p.until('the login', `!!document.querySelector('.login .main') && !document.querySelector('.menu') && document.querySelector('video').readyState === 0`);
     }
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-recover').catch(() => undefined); throw e; } finally { await p.close(); }
@@ -494,7 +494,7 @@ async function login(b) {
   const p = await open(b, b.chromium === 87 ? 'hu' : 'en');
   // The page changes under these questions, which is an error to the browser.
   const at = async (what, expression) => { for (let i = 0; i < 150; i++, await wait(100)) if (await p.run(expression).catch(() => false)) return; throw new Error(`waited for: ${what}, at ${await p.run('location.href.split("#")[0] + document.body.innerText').catch((e) => e.message)}`); };
-  const field = (name) => `document.activeElement.name === '${name}'`, screen = `location.protocol === 'file:' && !!document.querySelector('.login .code') && document.activeElement.className === 'main'`;
+  const field = (name) => `document.activeElement.name === '${name}'`, screen = `location.protocol === 'file:' && !!document.querySelector('.login') && document.activeElement.className === 'main'`;
   const type = async (name, text) => { await at(name, field(name)); await p.key('down'); await at('the button', `document.activeElement.tagName === 'BUTTON'`); await p.key('up'); await at(name, field(name)); await p.type(text); await p.key('down'); await p.run(`document.activeElement.click()`).catch(() => undefined); };
   try {
     await p.until('the login screen', screen);
@@ -507,12 +507,13 @@ async function login(b) {
       await at('the refusal', `${screen} && !!document.querySelector('.login .trouble')`);
       await p.shot('login-failed');
     }
-    await p.until('the login code', `/^\\d{6}$/.test($text('.code'))`);
     await p.run(`localStorage.setItem('language', 'hu')`);
     await p.shot('login');
-    await p.key('right'); await p.key('ok'); await p.until('the check page', focus('.check')); await p.key('back'); await p.until('the button', focus('.login'));
+    if (await p.run(`!!document.querySelector('.login svg, .login .code')`)) throw new Error('a code on the login screen');
+    await p.key('right'); await p.until('the corner', focus('.corner')); await p.key('left'); await p.until('the login button', focus('.main'));
+    await p.key('down'); await p.key('ok'); await p.until('the check page', focus('.check')); await p.key('back'); await p.until('the button', focus('.login'));
     if (!b.simulator) {
-      await p.key('left'); await p.key('ok'); await type('loginId', 'me'); await type('password', 'right');
+      await p.key('up'); await p.key('ok'); await type('loginId', 'me'); await type('password', 'right');
       await at('the channels', `location.protocol === 'file:' && !!document.querySelector('.rows')`);
     }
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));

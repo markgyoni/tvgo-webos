@@ -11,7 +11,6 @@ import { createHttp } from './http';
 import { createLog } from './log';
 import { createLogin } from './login';
 import { createHomePage, HOME_PORT } from './homePage';
-import { createLoginPage } from './loginPage';
 import { AMP, createPlayback } from './playback';
 import { createPositions, SavedPosition } from './positions';
 import { createProxy } from './proxy';
@@ -33,13 +32,13 @@ export interface Options {
   base?: string;
   amp?: string;
   port?: number;
-  loginPort?: number;
+  homePort?: number;
   /** What every address has to begin with, so that other programs and pages on the TV are kept out. */
   key?: string;
 }
 export interface Engine {
   start(done: (error: Error | null) => void): void;
-  /** Frees the stream slot and closes the login page. */
+  /** Frees the stream slot and closes the page on the home network. */
   stop(): Promise<void>;
   /** Closes everything, for the tests. */
   end(): Promise<void>;
@@ -59,8 +58,8 @@ export function createEngine(o: Options): Engine {
   const account = createAccount(login, telekom), search = createSearch(login, channels, guide, log);
   const breaks = createBreaks(net, log, path.join(path.dirname(o.stateFile), 'cuts'), playback.address);
   const positions = createPositions(login, channels);
-  const home = createHomePage(log, o.loginPort || HOME_PORT);
-  const loginPage = createLoginPage(login, log, home), transfer = createTransfer(home);
+  const home = createHomePage(log, o.homePort || HOME_PORT);
+  const transfer = createTransfer(home);
   const media = createProxy(net, log, base, o.key ? '/' + o.key : '');
 
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -77,7 +76,6 @@ export function createEngine(o: Options): Engine {
       }
       case 'POST /api/begin-login': return ok({ address: await login.begin() });
       case 'POST /api/finish-login': await login.finish((JSON.parse(await body()) as { address: string }).address); return ok({});
-      case 'GET /api/login-page': return ok(await loginPage.open());
       case 'POST /api/transfer': return ok(await transfer.open((JSON.parse(await body()) as { file: string }).file));
       case 'GET /api/transfer': return ok({ file: transfer.sent() });
       case 'POST /api/close-transfer': transfer.close(); return ok({});
