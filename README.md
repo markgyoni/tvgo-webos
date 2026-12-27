@@ -7,6 +7,7 @@ Watch Magyar Telekom TV GO on your LG TV, with your own subscription.
 - Live TV in up to 1080p, and the last 7 days to watch again
 - Programme guide, search, reminders and followed series
 - Favourites with your own numbers, which you can drag into order with the Magic Remote
+- Subtitles, and the audio and subtitle language you prefer on every channel
 - Skips advertising in recordings
 - Parental lock and sleep timer
 - Your own look: dark, black or light, in any colour

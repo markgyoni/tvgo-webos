@@ -251,6 +251,8 @@ p.device { background: none; }
 .buttons button { flex: 0 1 auto; min-width: 110px; max-width: 400px; height: 104px; margin: 0 6px; padding: 0 20px; border-radius: 16px; background: #312e3a; }
 .buttons button:focus { background: var(--accent); }
 .buttons span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buttons .icon { flex: none; padding: 0; }
+.buttons .icon svg { display: block; width: 56px; height: 56px; margin: 0 auto; fill: currentColor; }
 .buttons .value { font-size: 26px; opacity: .8; }
 .choicelist { position: absolute; right: 80px; bottom: calc(364px + var(--card-bottom) + 2 * var(--card-padding)); width: 560px; padding: 28px; border-radius: 24px; background: var(--video-panel); color: var(--video-text); }
 .choicelist h2 { margin: 0 24px 16px; font-size: 32px; opacity: .75; }

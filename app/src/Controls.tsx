@@ -60,13 +60,15 @@ function fromStart(): void {
 
 /** What is on, with everything that can be done. */
 export function Card(p: { ref?: (e: HTMLDivElement) => void }) {
-  const Button = (p: { name: Text; value?: JSX.Element; first?: boolean; press: () => void }) =>
-    <button data-nav data-first={p.first ? '' : undefined} onClick={p.press}><span class="what">{t(p.name)}</span><Show when={p.value}><span class="value">{p.value}</span></Show></button>;
+  const Button = (p: { name: Text; value?: JSX.Element; press: () => void }) =>
+    <button data-nav onClick={p.press}><span class="what">{t(p.name)}</span><Show when={p.value}><span class="value">{p.value}</span></Show></button>;
   return <div class="banner controls" ref={p.ref}>
     <ChannelLine />
     <TimeBar />
     <div class="buttons">
-      <Button name={paused() ? 'resume' : 'pause'} first press={() => hold(!paused())} />
+      <button class="icon" data-nav data-first="" aria-label={t(paused() ? 'resume' : 'pause')} onClick={() => hold(!paused())}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paused() ? 'M7 4.5v15l12.5-7.5z' : 'M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z'} /></svg>
+      </button>
       <Show when={adNow()}><Button name="skipAds" press={skipAd} /></Show>
       <Show when={showing() && (replaying() || showing()!.restart)}><Button name="fromStart" press={fromStart} /></Show>
       <Show when={behind()}><Button name="live" press={() => play(current()!)} /></Show>

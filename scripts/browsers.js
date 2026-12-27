@@ -59,7 +59,7 @@ async function watch(b) {
       await p.key('0');
       await p.until('the previous channel', `$text('.banner .number') === '1'`);
       await p.until('its picture', `/×/.test($text('.banner .picture'))`);
-      await p.key('ok'); await p.until('the buttons', `document.activeElement.textContent === 'Szünet'`);
+      await p.key('ok'); await p.until('the buttons', `document.activeElement.getAttribute('aria-label') === 'Szünet'`);
       for (let i = 0; i < 4; i++) await p.key('right');
       await p.key('ok');
       await p.until('the audio tracks', `$text('.choicelist h2') === 'Hang' && document.querySelectorAll('.choicelist button').length > 3 && !!document.activeElement.closest('.choicelist')`);
@@ -108,13 +108,13 @@ async function watch(b) {
     if (!b.simulator) {
       await p.key('ok'); await p.until('the card again', `document.activeElement.textContent === 'Megnézem'`);
       await p.key('ok'); await p.until('the programme from its beginning', `!document.querySelector('.menu') && document.querySelector('video').currentTime > 0.3 && document.querySelector('video').currentTime < 20`);
-      await p.key('ok'); await p.until('the time bar', `!!document.querySelector('.seek') && document.activeElement.textContent === 'Szünet'`);
-      await p.key('ok'); await p.until('the pause', `document.querySelector('video').paused && document.activeElement.textContent === 'Lejátszás'`);
+      await p.key('ok'); await p.until('the time bar', `!!document.querySelector('.seek') && document.activeElement.getAttribute('aria-label') === 'Szünet'`);
+      await p.key('ok'); await p.until('the pause', `document.querySelector('video').paused && document.activeElement.getAttribute('aria-label') === 'Lejátszás'`);
       await p.key('up'); await p.until('the time bar in focus', focus('.seek'));
       await p.key('right'); await p.key('right'); await p.key('right');
       await p.until('half a minute on', `Math.abs(document.querySelector('video').currentTime - 30) < 6`);
       await p.shot('timebar');
-      await p.key('down'); await p.until('the button', `document.activeElement.textContent === 'Lejátszás'`);
+      await p.key('down'); await p.until('the button', `document.activeElement.getAttribute('aria-label') === 'Lejátszás'`);
       await p.key('ok'); await p.until('it to go on', `!document.querySelector('video').paused`);
       await p.key('right'); await p.key('ok');
       await p.until('the beginning', `document.querySelector('video').currentTime < 5`);
@@ -378,8 +378,8 @@ async function pointer(b) {
     await p.wheel(700, 500, -9000); await p.until('the beginning', `!!document.querySelector('.row[data-id="3"]') && document.querySelector('.list').scrollTop === 0`);
     await p.click('.row[data-id="3"]'); await p.until('the picture', `!document.querySelector('.menu') && ${video}.currentTime > 0.3`);
     await p.click('video'); await p.until('the buttons', `!!document.querySelector('.controls')`);
-    await p.click('.buttons button', 'Pause'); await p.until('the pause', `${video}.paused`);
-    await p.click('.buttons button', 'Play'); await p.until('it to go on', `!${video}.paused`);
+    await p.click('.buttons .icon'); await p.until('the pause', `${video}.paused`);
+    await p.click('.buttons .icon'); await p.until('it to go on', `!${video}.paused`);
     await p.click('.buttons button', 'Sleep'); await p.until('the choices', `!!document.querySelector('.choicelist')`);
     await p.click('.choicelist button', '30'); await p.until('the time left', body('30 min'));
     await p.click('.buttons button', 'Channels'); await p.until('the list', `!!document.querySelector('.row')`);

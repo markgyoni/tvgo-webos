@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new minor version may change how things work.
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 - Log in on the TV itself, on Telekom's own page, with nothing to copy. Your password goes only to Telekom.
 - Logging in with a phone takes fewer steps: what you paste is sent by itself.
@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new mi
 - RTL's third audio track is called Hungarian (described) instead of a second Original language.
 - Choose the audio and subtitle language that every channel should switch to by itself: Settings, Playback.
 - Another audio track is heard in about a second instead of five, and a spinner in the corner shows while audio or subtitles load.
+- Pause and play are icons in the card.
 - A slider held with the pointer keeps it until OK is let go.
 
 ## 0.1.1 (2026-12-27)
