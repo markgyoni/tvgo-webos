@@ -1,13 +1,15 @@
 {
   "name": "tvgo-webos",
-  "version": "0.9.0",
+  "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "vite",
     "dev:service": "node scripts/build.js --service-only && node dist/test/fake.cjs",
     "build": "node scripts/build.js",
+    "package": "node scripts/package.js",
     "check": "tsc -p app && tsc -p service && vitest run && pnpm build && node scripts/compat.js && node scripts/nodes.js",
     "test": "vitest run",
     "test:nodes": "node scripts/build.js --service-only && node scripts/nodes.js",

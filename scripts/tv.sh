@@ -14,10 +14,7 @@ root() { run -n -i "$KEY" -o BatchMode=yes -o ConnectTimeout=8 "root@$TV" "$@"; 
 luna() { root "luna-send -n 1 '$1' '$2' > /tmp/l.txt 2>&1 < /dev/null & P=\$!; sleep 3; kill \$P 2>/dev/null; cat /tmp/l.txt; rm /tmp/l.txt"; }
 
 package() {
-  node scripts/build.js
-  rm -f dist/*.ipk
-  # The app is already minified; LG's own minifier may not know its syntax.
-  ares-package --no-minify dist/app dist/service -o dist | head -1
+  node scripts/package.js
 }
 
 install_root() {

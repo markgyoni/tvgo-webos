@@ -4,7 +4,7 @@
   "vendor": "markgyoni",
   "type": "web",
   "main": "index.html",
-  "title": "TV GO Player",
+  "title": "TVGO-WebOS",
   "icon": "icon.png",
   "largeIcon": "icon-large.png",
   "splashBackground": "splash.png",

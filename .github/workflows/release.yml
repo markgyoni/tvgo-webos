@@ -1,0 +1,33 @@
+# A tag such as v0.2.0 becomes a GitHub release with the .ipk. See "Releasing" in CLAUDE.md.
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - name: Compare the tag with package.json, and read the notes
+        run: node scripts/notes.js "$GITHUB_REF_NAME" > notes.md
+      - run: pnpm install --frozen-lockfile
+      - run: npm install --global @webos-tools/cli@3.2.6
+      - run: pnpm package
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.ipk > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.ipk SHA256SUMS.txt --verify-tag --title "TVGO-WebOS ${GITHUB_REF_NAME#v}" --notes-file ../notes.md

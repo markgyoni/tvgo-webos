@@ -108,10 +108,14 @@ Each stage ends with an install on your TV, a run on the Simulators, passing tes
   - The first way, looking for still pictures, was too inconsistent and is gone. Now what is shown more than once counts as advertising: scene cuts are read from the frames' sizes and compared with the hours around on the same channel (`service/src/repeats.ts`).
   - Tried on 15 recordings: 5 or 6 breaks of 3 to 11 minutes in films, none on M1 and Duna World, and none on Cartoon Network, which cuts too often to tell. More hours to compare with find more: the first breaks come after about 20 s on the G1, and get better for a minute.
   - [ ] Whether the breaks begin and end in the right place, by the owner: the picture is blank in screenshots.
+- [x] The channel buttons go round in the category that the channel was chosen in, and favourites have their own numbers, marked with a star (2026-12-27). "All" is sorted by Telekom's numbers, no longer by the account's order. The starting category is a setting.
+- [x] Favourites can be dragged with the Magic Remote, and hover while they are moved (2026-12-27).
+  - [ ] The feel of it with the remote in the hand, by the owner.
 - [x] Settings in six parts, three backgrounds (dark, black, light), three colours (magenta, orange, blue) and one of your own, and how long the channel's name shows. The app's logo, its name and a clock are in the menu.
 - [x] A logo of its own: a TV that winks with a play sign, as the front one of webOS's leaning cards, in Telekom magenta (also the app's first colour now). The first drawing, a TV with antennas, was too close to Bilibili and TiVo. `assets/icon.svg` is the only place to change it, then `pnpm icons`.
 
-**Stage 7: Release 1.0** (0.9.0 is on the G1, 2026-12-24)
+**Stage 7: Release 1.0** (0.1.0 released on 2026-12-27; before that the app called itself 0.9.0)
+- [x] Releases by GitHub Actions: a version tag makes the `.ipk` (see `CLAUDE.md`).
 - [x] 100 fast channel changes on the G1: none failed, and the app's memory stayed at 10 MB.
 - [x] Full pass with the pointer only and with arrows only, in the Chromium of every webOS version.
 - [x] Check page.
