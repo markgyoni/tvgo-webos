@@ -5,7 +5,7 @@ import { parse } from 'acorn';
 const read = (f) => readFileSync(new URL('../dist/' + f, import.meta.url), 'utf8');
 const problems = [];
 
-for (const [file, ecmaVersion, sourceType] of [['app/app.js', 2019, 'script'], ['service/service.js', 2018, 'script']]) {
+for (const [file, ecmaVersion, sourceType] of [['app/app.js', 2019, 'script'], ['app/webOSUserScripts/userScript.js', 2019, 'script'], ['service/service.js', 2018, 'script']]) {
   try { parse(read(file), { ecmaVersion, sourceType }); } catch (e) { problems.push(`${file}: syntax newer than ES${ecmaVersion}: ${e.message}`); }
 }
 

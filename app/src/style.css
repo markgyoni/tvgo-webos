@@ -193,6 +193,12 @@ p.device { background: none; }
 .login .scan { width: 480px; text-align: center; }
 .login svg { display: block; width: 480px; height: 480px; margin-bottom: 24px; border-radius: 24px; background: #fff; }
 
+.login .main { min-width: 320px; margin: 40px 20px 0 0; text-align: center; }
+.login .trouble { margin-top: 28px; color: var(--mark); }
+.login .scan p { font-size: 30px; }
+.login .scan p + svg { width: 360px; height: 360px; margin: 24px auto; }
+.login .scan .code { letter-spacing: 6px; color: var(--text); }
+
 .transfer { z-index: 2; }
 .transfer .big { margin-bottom: 28px; }
 .transfer .trouble { margin-bottom: 28px; color: var(--mark); }

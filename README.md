@@ -24,7 +24,7 @@ This is an unofficial app, not made by Magyar Telekom. It plays channels with th
 1. Download the `.ipk` file from the [latest release](https://github.com/markgyoni/tvgo-webos/releases/latest).
 2. On the TV, install LG's **Developer Mode** app from the store, log in with a free [LG developer account](https://webostv.developer.lge.com), and turn on **Dev Mode Status** and **Key Server**. Skip this step on a rooted TV: that app can break the root.
 3. On your computer, open [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop), add the TV, and install the file.
-4. Open TVGO-WebOS on the TV and follow the steps on the screen to log in with your phone or computer.
+4. Open TVGO-WebOS on the TV and choose **Log in**. Telekom's own login page opens on the TV; type your login and password there. You can also log in on your phone: scan the code on the screen and follow the steps.
 
 LG's Developer Mode runs out after a while, and the TV then removes the app. Open the Developer Mode app now and then and press **Extend**, and keep a file of your settings (see below).
 
@@ -56,7 +56,7 @@ The channels and programmes in these images are made up.
 | ![About a programme](docs/programme.jpg)<br>About a programme | ![Going on where you left off](docs/continue.jpg)<br>Going on where you left off |
 | ![Followed series](docs/series.jpg)<br>Followed series | ![Search](docs/search.jpg)<br>Search |
 | ![Your own colour](docs/colours.jpg)<br>Your own colour | ![Light background](docs/light.jpg)<br>Light background |
-| ![Exporting and importing settings](docs/export.jpg)<br>Exporting and importing settings | ![Logging in with a phone](docs/login.jpg)<br>Logging in with a phone |
+| ![Exporting and importing settings](docs/export.jpg)<br>Exporting and importing settings | ![Logging in](docs/login.jpg)<br>Logging in |
 
 ## Build it yourself
 

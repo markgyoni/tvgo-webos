@@ -38,6 +38,8 @@ async function licence(challenge: ArrayBuffer, turn: number): Promise<ArrayBuffe
 export const api = {
   licence,
   status: () => call<Status>('status'),
+  /** The address of Telekom's own login page. Its login is waited for from now on. */
+  beginLogin: () => call<{ address: string }>('begin-login', {}),
   loginPage: () => call<HomePage>('login-page'),
   /** Offers these settings on the page for the phone; the same page each time until it is closed. */
   openTransfer: (file: string) => call<HomePage>('transfer', { file }),

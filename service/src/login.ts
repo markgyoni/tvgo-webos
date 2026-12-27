@@ -3,7 +3,7 @@ import { Answer, Http } from './http';
 import { Log } from './log';
 import { Account, State, Store } from './state';
 import { Params, parse, Telekom } from './telekom';
-import { DAY, EngineError } from './util';
+import { DAY, EngineError, HOUR } from './util';
 
 export interface Login {
   loggedIn(): boolean;
@@ -11,6 +11,12 @@ export interface Login {
   url(): Promise<string>;
   /** Accepts the final address of the login page, or a bare refresh token. */
   accept(text: string): Promise<void>;
+  /** For a login on the TV: the address to open. Then `finish` works, once. */
+  begin(): Promise<string>;
+  /** Accepts the final address of a login that was begun on the TV. */
+  finish(address: string): Promise<void>;
+  /** Whether the last `finish` came to nothing. */
+  failed(): boolean;
   /** Forgets the login and frees this device's place on the account. */
   logout(): Promise<void>;
   token(): Promise<string>;
@@ -94,25 +100,47 @@ export function createLogin(http: Http, store: Store, log: Log, telekom: Telekom
     return st.account;
   }
 
+  const url = async () => plain((await tenant()).login_url).replace('${redirectUri}', encodeURIComponent(telekom.base + '/robots.txt'));
+
+  let failed = false;
+  async function accept(text: string): Promise<void> {
+    const s = text.trim(), m = s.match(/refresh_token=([^&#\s]+)/);
+    const t = m ? decodeURIComponent(m[1]!) : s;
+    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) throw new EngineError('badAddress', 'No login found in that text');
+    st.refresh_token = t;
+    delete st.access_token;
+    delete st.account;
+    failed = false;
+    store.save(); // it still counts when the network fails now and the service stops
+    onNewLogin();
+    try { await renew(); await account(true); } catch (e) {
+      if (e instanceof EngineError && e.needLogin) { delete st.refresh_token; store.save(); }
+      throw e;
+    }
+    log('logged in');
+  }
+
   return {
     loggedIn: () => !!st.refresh_token,
-    async url() {
-      return plain((await tenant()).login_url).replace('${redirectUri}', encodeURIComponent(telekom.base + '/robots.txt'));
+    url,
+    accept,
+    async begin() {
+      const address = await url();
+      // Without a network the TV would show an error page of its own, with no way back.
+      await http.request('GET', address);
+      failed = false;
+      st.login_begun = Date.now();
+      store.save();
+      return address;
     },
-    async accept(text) {
-      const s = text.trim(), m = s.match(/refresh_token=([^&#\s]+)/);
-      const t = m ? decodeURIComponent(m[1]!) : s;
-      if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) throw new EngineError('badAddress', 'No login found in that text');
-      st.refresh_token = t;
-      delete st.access_token;
-      delete st.account;
-      onNewLogin();
-      try { await renew(); await account(true); } catch (e) {
-        if (e instanceof EngineError && e.needLogin) { delete st.refresh_token; store.save(); }
-        throw e;
-      }
-      log('logged in');
+    async finish(address) {
+      const begun = st.login_begun || 0;
+      delete st.login_begun;
+      store.save();
+      if (Date.now() - begun > HOUR) throw new EngineError('badAddress', 'No login was begun');
+      try { await accept(address); } catch (e) { failed = !st.refresh_token; throw e; }
     },
+    failed: () => failed,
     async logout() {
       // It has to work offline too, or when the device is already gone.
       try { if (st.refresh_token) await call('/setting/devices/' + encodeURIComponent(st.device_id || ''), 'DEVICE_SETTINGS', 'REMOVE_DEVICE', {}, undefined, 'DELETE', true); } catch (e) { log('removing this device: ' + (e as Error).message); }

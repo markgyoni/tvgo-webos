@@ -72,9 +72,11 @@ export function createEngine(o: Options): Engine {
     const body = async () => (await readBody(req)).toString('utf8');
     switch (route) {
       case 'GET /api/status': {
-        const status: Status = { loggedIn: login.loggedIn(), version: VERSION, node: process.version };
+        const status: Status = { loggedIn: login.loggedIn(), loginFailed: login.failed(), version: VERSION, node: process.version };
         return ok(status);
       }
+      case 'POST /api/begin-login': return ok({ address: await login.begin() });
+      case 'POST /api/finish-login': await login.finish((JSON.parse(await body()) as { address: string }).address); return ok({});
       case 'GET /api/login-page': return ok(await loginPage.open());
       case 'POST /api/transfer': return ok(await transfer.open((JSON.parse(await body()) as { file: string }).file));
       case 'GET /api/transfer': return ok({ file: transfer.sent() });

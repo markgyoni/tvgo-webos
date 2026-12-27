@@ -19,6 +19,7 @@ stamp('service/package.json', 'dist/service/package.json');
 if (!process.argv.includes('--service-only')) {
   const { build } = await import('vite');
   await build({ logLevel: 'warn' });
+  await esbuild({ entryPoints: ['app/src/userScript.ts'], outfile: 'dist/app/webOSUserScripts/userScript.js', bundle: true, format: 'iife', target: 'chrome79', charset: 'utf8', logLevel: 'warning' });
   // The TV's home screen went on showing an old icon after updates: a changed picture gets another address.
   const { icon, largeIcon, splashBackground } = JSON.parse(readFileSync('app/public/appinfo.json', 'utf8')), pictures = { icon, largeIcon, splashBackground };
   for (const [key, name] of Object.entries(pictures)) {

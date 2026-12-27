@@ -3,7 +3,9 @@
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
 import { BROWSERS } from './browser-versions.js';
-import { open, STUCK, wait, withService } from './driver.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { open, root, STUCK, wait, withService } from './driver.js';
 
 const focus = (selector) => `!!document.activeElement.closest(${JSON.stringify(selector)})`;
 const row = (n) => `$text('.number', document.activeElement) === '${n}'`;
@@ -443,11 +445,29 @@ async function recover(b, tell, gathered, last) {
 
 async function login(b) {
   const p = await open(b, b.chromium === 87 ? 'hu' : 'en');
+  // The page changes under these questions, which is an error to the browser.
+  const at = async (what, expression) => { for (let i = 0; i < 150; i++, await wait(100)) if (await p.run(expression).catch(() => false)) return; throw new Error(`waited for: ${what}, at ${await p.run('location.href.split("#")[0] + document.body.innerText').catch((e) => e.message)}`); };
+  const field = (name) => `document.activeElement.name === '${name}'`, screen = `location.protocol === 'file:' && !!document.querySelector('.login .code') && document.activeElement.className === 'main'`;
+  const type = async (name, text) => { await at(name, field(name)); await p.key('down'); await at('the button', `document.activeElement.tagName === 'BUTTON'`); await p.key('up'); await at(name, field(name)); await p.type(text); await p.key('down'); await p.run(`document.activeElement.click()`).catch(() => undefined); };
   try {
+    await p.until('the login screen', screen);
+    // What webOS does with this file.
+    if (!b.simulator) {
+      await p.send('Page.addScriptToEvaluateOnNewDocument', { source: readFileSync(join(root, 'dist/app/webOSUserScripts/userScript.js'), 'utf8') });
+      await p.send('Page.resetNavigationHistory'); // the app is the first page on a TV
+      await p.key('ok'); await at('Telekom', field('loginId')); await p.key('back'); await at('the way back', screen);
+      await p.key('ok'); await type('loginId', 'me'); await type('password', 'old');
+      await at('the refusal', `${screen} && !!document.querySelector('.login .trouble')`);
+      await p.shot('login-failed');
+    }
     await p.until('the login code', `/^\\d{6}$/.test($text('.code'))`);
     await p.run(`localStorage.setItem('language', 'hu')`);
     await p.shot('login');
-    await p.key('ok'); await p.until('the check page', focus('.check')); await p.key('back'); await p.until('the button', focus('.login'));
+    await p.key('right'); await p.key('ok'); await p.until('the check page', focus('.check')); await p.key('back'); await p.until('the button', focus('.login'));
+    if (!b.simulator) {
+      await p.key('left'); await p.key('ok'); await type('loginId', 'me'); await type('password', 'right');
+      await at('the channels', `location.protocol === 'file:' && !!document.querySelector('.rows')`);
+    }
     if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
   } catch (e) { await p.shot('FAILED-login').catch(() => undefined); throw e; } finally { await p.close(); }
 }
@@ -526,5 +546,6 @@ if (!simulator) {
     return all('recovery', (b) => recover(b, tell, gathered, b === chosen[0]).finally(() => { left--; check(); }));
   });
 }
-if (wanted('login')) await withService(['--login'], () => all('login', login));
+// One at a time: they share the login.
+if (wanted('login')) for (const b of chosen) await withService(['--login'], () => one(b, 'login', login));
 process.exit(failed ? 1 : 0);

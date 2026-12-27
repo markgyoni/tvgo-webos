@@ -12,7 +12,7 @@ export interface State {
   consts?: Record<string, string>; config_at?: number; /** A live manifest's address, with {id} for the channel. */ live?: { manifest: string; type: string }; pin_key?: string;
   device_id?: string; session_id?: string; device_uuid?: string;
   tenant?: { login_url: string; refresh_login_url: string }; tenant_at?: number;
-  access_token?: string; access_expires?: number; refresh_token?: string; sts_slot?: string;
+  access_token?: string; access_expires?: number; refresh_token?: string; /** When a login on the TV was begun. Kept, because the service stops with the app's page. */ login_begun?: number; sts_slot?: string;
   account?: Account; account_at?: number;
   registered?: string;
   sessions?: Session[];

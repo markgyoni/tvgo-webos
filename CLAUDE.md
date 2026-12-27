@@ -85,13 +85,16 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 
 - `main.ts` makes a random key at each start and gives it to the app in the answer to `start`; every address of the service begins with it. The stand-in and the tests have none.
 - Node needs about two seconds to start on the TV. `index.html` asks for the service before `app.js` is read, and every call in `api.ts` waits for it. The last channel starts from remembered lists; everything else waits for the first picture.
-- `homePage.ts` opens port 47913 on the home network only while the login or the export screen shows; everything there needs the six-digit code, and ten wrong ones lock it. Login (`loginPage.ts`): The user pastes back the final address, which holds the refresh token.
+- `homePage.ts` opens port 47913 on the home network only while the login or the export screen shows; everything there needs the six-digit code, and ten wrong ones lock it. Login with a phone (`loginPage.ts`): the user pastes back the final address, which holds the refresh token.
+- Login on the TV: `Login.tsx` leaves the app for Telekom's own page, which Telekom has in a TV layout. webOS runs `userScript.ts` (`webOSUserScripts/userScript.js` in the package) in every page the app opens. There it handles Back, up and down; it must never read what is typed. On the last page, `robots.txt`, it gives the address to the service (`finish-login`, which works once after `begin-login`) and goes back to the first page of the history, the app. Telekom only returns to its own site, so a phone can't do this without copying, and it has no code login in Hungary.
+- The service stops only when no page is subscribed any more (`pages` in `main.ts`): on the way back the app's new page is there before the old one is gone.
 - `guide.ts` keeps Telekom's 3-hour blocks on the TV, and uses old ones when Telekom can't be reached.
 - About two minutes after the last key the TV's screen saver covers everything but a full-screen picture, so `watchForQuiet` closes the menu after 90 seconds.
 - The search field is read-only until OK, because focus alone opens the TV's keyboard.
 
 ## Not tried yet
 
+- A whole login on the TV with a real password, and whether Telekom asks for the password again after a logout.
 - Any TV but the G1 with real channels, and an install in Developer Mode.
 - The PIN with Telekom (the account had none), a changed encryption key, and subtitles on a real channel (none had any).
 - Whether the found advertising breaks begin and end in the right place, and how dragging feels with the remote in the hand: the owner has to tell.

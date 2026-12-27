@@ -84,8 +84,13 @@ export function startFake(port = 0): Promise<Fake> {
           return res.end(`<script>window.APP_CONSTANTS = ${JSON.stringify({ BFF_BASE_URL: fake.url + '/bff', NATCO_KEY: 'n', CMS_CONFIGURATION_API_KEY: 'k', APP_VERSION: '9.9' })}</script><script>x = {"rsaPublicKey":"${KEY.publicKey.replace(/\//g, '\\u002F')}"}</script>`);
         case '/bff/tenant/config':
           return json({ login_url: fake.url + '/login?redirect=${redirectUri}', refresh_login_url: fake.url + '/refresh/sts_slot?token=${refreshToken}&amp;redirect=${redirectUri}' });
-        case '/login': // what Telekom's own login page does once the password is right
-          res.writeHead(302, { Location: `${q.get('redirect')}#access_token=x&refresh_token=${fake.refresh}` });
+        // Two pages, as Telekom's own; the password "old" gives a login that no longer works.
+        case '/login': case '/password':
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          return res.end(`<!doctype html><title>Telekom TV</title><form action="${path === '/login' ? '/password' : '/entered'}"><input type="hidden" name="redirect" value="${q.get('redirect')}">` +
+            `<input name="${path === '/login' ? 'loginId' : 'password'}" autofocus><button>Tovább</button></form>`);
+        case '/entered':
+          res.writeHead(302, { Location: `${q.get('redirect')}#access_token=x&refresh_token=${q.get('password') === 'old' ? jwt('old') : fake.refresh}` });
           return res.end();
         case '/robots.txt': return res.end('User-agent: *');
         case '/refresh/Green': {

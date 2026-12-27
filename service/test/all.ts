@@ -64,6 +64,38 @@ test('logs in through the page on the home network', false, async ({ fake, state
   assert.strictEqual(fs.readFileSync(logFile, 'utf8').indexOf('eyJ'), -1, 'no token in the log');
 });
 
+test('logs in on the TV', false, async ({ fake, state, logFile }) => {
+  const finish = (token: string) => call(HERE + '/api/finish-login', JSON.stringify({ address: `https://x/robots.txt?a=b#access_token=x&refresh_token=${token}` })), status = async () => (await call(HERE + '/api/status')).json;
+  assert.strictEqual((await finish(fake.refresh)).json.code, 'badAddress', 'nobody asked for it');
+  assert.strictEqual((await status()).loggedIn, false);
+  const begun = await call(HERE + '/api/begin-login', '{}');
+  assert.ok(begun.json.address.indexOf(fake.url + '/login?') === 0);
+  assert.strictEqual((await finish('eyJold.eyJold.old')).json.code, 'loginExpired');
+  assert.strictEqual((await status()).loginFailed, true);
+  assert.strictEqual((await finish(fake.refresh)).json.code, 'badAddress', 'only once');
+  await call(HERE + '/api/begin-login', '{}');
+  assert.strictEqual((await status()).loginFailed, false);
+  assert.strictEqual((await finish(fake.refresh)).status, 200);
+  assert.strictEqual((await status()).loggedIn, true);
+  assert.strictEqual(state().refresh_token, fake.refresh);
+  assert.strictEqual(fs.readFileSync(logFile, 'utf8').indexOf('eyJ'), -1, 'no token in the log');
+});
+
+test('does not open the login on the TV without a network', false, async ({ fake, state }) => {
+  await call(HERE + '/api/begin-login', '{}');
+  fake.down = true;
+  assert.strictEqual((await call(HERE + '/api/begin-login', '{}')).json.code, 'network');
+  fake.down = false;
+  // A login that is lost on the way is kept, and tried again.
+  await call(HERE + '/api/begin-login', '{}');
+  fake.down = true;
+  const token = fake.refresh;
+  assert.strictEqual((await call(HERE + '/api/finish-login', JSON.stringify({ address: '#refresh_token=' + token }))).json.code, 'network');
+  fake.down = false;
+  assert.strictEqual(state().refresh_token, token);
+  assert.strictEqual((await call(HERE + '/api/channels')).status, 200);
+});
+
 test('locks the login page after ten wrong codes', false, async () => {
   const code: string = (await call(HERE + '/api/login-page')).json.code;
   for (let i = 0; i < 10; i++) await call(`http://127.0.0.1:${LOGIN_PORT}/login`, 'address=x&code=1');

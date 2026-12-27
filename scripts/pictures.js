@@ -90,6 +90,6 @@ await withService(['--demo', '--pin'], async () => {
 });
 await withService(['--demo', '--login'], async () => {
   const p = await start();
-  try { await p.until('the code', `!!document.querySelector('.code')`); await p.take('login'); } finally { await p.close(); }
+  try { await p.until('the code', `!!document.querySelector('.code')`); await p.press('up'); await p.take('login'); } finally { await p.close(); } // the key: without one the page has no focus to show
 });
 process.exit();

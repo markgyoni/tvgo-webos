@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new minor version may change how things work.
 
+## Unreleased
+
+- Log in on the TV itself, on Telekom's own page, with nothing to copy. Your password goes only to Telekom.
+- Logging in with a phone takes fewer steps: what you paste is sent by itself.
+
 ## 0.1.1 (2026-12-27)
 
 - Export your settings to a file with your phone or computer, and import them again: Settings, Account. The file never holds your login, nor what is on your Telekom account.
