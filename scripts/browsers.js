@@ -156,7 +156,13 @@ async function extras(b) {
   try {
     await p.until('59 channels', listed(59));
     await p.key('ok'); await p.until('the picture to move', `document.querySelector('video').currentTime > 0.3`);
-    await p.key('up'); await p.until('the list', focus('.row'));
+    // Subtitles that are pictures, as on RTL.
+    const bar = `(() => { const e = document.querySelector('.captions [style*="background-image"]'); return e ? e.getBoundingClientRect().width : 0; })()`;
+    await p.key('ok'); await p.until('the buttons', focus('.controls'));
+    await p.click('.controls button', 'Subtitles'); await p.until('the subtitles', `!!document.querySelector('.choicelist')`);
+    await p.click('.choicelist button', 'Hungarian'); await p.until('a subtitle over the whole picture', `${bar} === 1920 && localStorage.getItem('subtitles') === 'hu'`);
+    await p.key('back'); await p.until('the buttons to go', `!document.querySelector('.controls')`); await p.shot('subtitles');
+    await p.key('up'); await p.until('the list', focus('.row')); await p.until('it to fit the small picture', `Math.abs(${bar} - 580) < 1`);
     await p.key('left'); await p.key('left'); await down(4); await p.key('ok');
     await p.until('the search', `!!document.querySelector('.field')`);
     await p.key('right'); await p.until('the field', `${focus('.field')} && document.activeElement.readOnly`);
@@ -197,6 +203,14 @@ async function extras(b) {
     for (let i = 0; i < 12; i++) await p.key('right');
     await p.key('down'); for (let i = 0; i < 10; i++) await p.key('right');
     const largest = await box();
+    // Held on one slider, the pointer drifts over the other one.
+    const place = (name, along) => p.run(`(() => { const r = [...document.querySelectorAll('.adjust .slider')].find((x) => x.textContent.includes('${name}')).querySelector('.track').getBoundingClientRect(); return [r.left + r.width * ${along}, r.top + r.height / 2]; })()`);
+    const held = await p.drag(await place('Bottom', .8), await place('Padding', .25));
+    const drifted = await p.run(`[localStorage.getItem('cardBottom'), localStorage.getItem('cardPadding'), document.activeElement.textContent.includes('Bottom')].join()`);
+    await held.drop();
+    if (drifted !== '40,60,true') throw new Error('the drag left its slider: ' + drifted);
+    await p.hover(...await place('Padding', .5)); await p.until('the pointer to be free again', `document.activeElement.textContent.includes('Padding')`);
+    if (await p.run(`localStorage.getItem('cardPadding')`) !== '60') throw new Error('the slider still follows');
     await p.click('.adjust .slider', 'Bottom', .5); // the pointer stops at the steps too
     if (await p.run(`Number(localStorage.getItem('cardBottom')) % 10 || document.querySelectorAll('.adjust .mark').length !== 31`)) throw new Error('not on a step');
     if (first.bottom !== 60 || largest.bottom !== 160 || largest.height !== first.height + 64 || largest.apart < 0) throw new Error('the card: ' + JSON.stringify([first, largest]));

@@ -20,6 +20,9 @@ const trick = set('trick', protection + '<EssentialProperty schemeIdUri="http://
 test('leaves only the plain tracks for Shaka', () => {
   expect(simple(`<MPD>${set('video', protection)}${trick}${set('audio', protection)}</MPD>`)).toBe(`<MPD>${set('video')}${set('audio')}</MPD>`);
 });
+test('calls subtitles what Shaka calls them', () => {
+  expect(simple(`<MPD>${set('subtitle')}</MPD>`)).toContain('<AdaptationSet contentType="text">');
+});
 test('knows where each protected track says its key', () => {
   expect(firstPieces(`<MPD>${set('video', protection)}${trick}${set('audio')}</MPD>`, 'http://x/p/LIVE$1/Manifest?a=b')).toEqual(['http://x/p/LIVE$1/Q(400)/F(video=Init)&a']);
 });

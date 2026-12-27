@@ -1,3 +1,4 @@
+import { createEffect, createRoot } from 'solid-js';
 import shaka from 'shaka-player/dist/shaka-player.dash.js';
 import type { Channel, Programme, Stream } from '../../shared/api';
 import { api, ApiError, log, service } from './api';
@@ -5,7 +6,7 @@ import type { Text } from './i18n';
 import type { Kind, Problem } from './recover';
 import { createKeys, psshIn } from './keys';
 import { firstPieces, simple } from './manifest';
-import { keysNote, preferred } from './settings';
+import { keysNote, preferred, subtitleSize } from './settings';
 
 const INTERRUPTED = 7000; // Shaka: the next channel was asked for
 const RECOVERABLE = 1; // Shaka: it tries again by itself
@@ -87,9 +88,11 @@ export function sameStream(a: string, b: string): boolean {
   return bare(a) === bare(b);
 }
 
-export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents): Promise<Player> {
+/** `captions` lies over the video; subtitles are drawn in it, as many channels send them as pictures, which a video element cannot show. */
+export async function createPlayer(video: HTMLVideoElement, captions: HTMLElement, events: PlayerEvents): Promise<Player> {
   shaka.polyfill.installAll();
   const player = new shaka.Player();
+  player.setVideoContainer(captions);
   await player.attach(video);
   player.configure({
     streaming: { bufferingGoal: 20, rebufferingGoal: 1 },
@@ -100,6 +103,8 @@ export async function createPlayer(video: HTMLVideoElement, events: PlayerEvents
   player.getNetworkingEngine()!.registerRequestFilter((type: number, request: { uris: string[] }) => {
     if (type === MANIFEST || type === SEGMENT) request.uris = request.uris.map(proxied);
   });
+  // For subtitles sent as text; style.css sizes the pictures.
+  createRoot(() => createEffect(() => { player.configure({ textDisplayer: { fontScaleFactor: { small: .75, normal: 1, large: 1.35 }[subtitleSize()] } }); }));
   let starts = 0;
   const epoch = Date.now(); // the service outlives a reload of the app, so its counting must go on
   // Trouble with the protection. It belongs to the current start, and that has to say so itself while it is still going on.

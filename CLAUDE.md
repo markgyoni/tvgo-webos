@@ -69,6 +69,7 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 - A start: close open sessions, register the device, `roll` (returns the manifest), licence through `/api/license`, then beacons until stopped. Starts and stops wait for each other.
 - For speed `player.start` does this at once: `api.ahead` guesses the manifest's address, and the licence request carries the start's `turn`, so it can travel next to `/api/play`. After a start `player.prepare` looks up the likely next channels: their manifest and first pieces, never a session or licence. The G1 plays one video at a time, so a hidden second one is not possible.
 - `keys.ts` does the protection instead of Shaka, with one Widevine module for the app's life; `manifest.ts` hides the protection from Shaka. Closing a session whose key is still played breaks the picture.
+- Subtitles: Telekom calls the track `subtitle`, which Shaka leaves out, so `simple` in `manifest.ts` renames it. On RTL each one is a transparent PNG as large as the screen, so Shaka draws them into `.captions`, not into the video element.
 - 1080p: the service rewrites the manifest's device class (`askFullHd`). Such a stream ends after six hours, so `watch.ts` opens it again before that. If refused, the 720p one plays.
 - A finished programme is rolled as `VOD_STREAMING` and counts from zero; one still on is the live stream with an earlier `start`. `player.ts` turns both into times of the broadcast.
 - Telekom answers 200 to watch positions from the first five minutes or so, but keeps nothing.
@@ -97,5 +98,6 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 
 - A whole login on the TV with a real password, and whether Telekom asks for the password again after a logout.
 - Any TV but the G1 with real channels, and an install in Developer Mode.
-- The PIN with Telekom (the account had none), a changed encryption key, and subtitles on a real channel (none had any).
+- The PIN with Telekom (the account had none) and a changed encryption key.
+- Whether `qnh`, RTL's third audio track, really is the described one: a guess from its code.
 - Whether the found advertising breaks begin and end in the right place, and how dragging feels with the remote in the hand: the owner has to tell.

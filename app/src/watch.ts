@@ -223,10 +223,10 @@ export function quit(): void {
 }
 
 /** `onChange` runs when a channel is chosen or starts; `onLogin` when Telekom asks to log in again. */
-export async function startWatching(video: HTMLVideoElement, onChange: () => void, onLogin: () => void): Promise<void> {
+export async function startWatching(video: HTMLVideoElement, captions: HTMLElement, onChange: () => void, onLogin: () => void): Promise<void> {
   changed = onChange;
   loggedOut = onLogin;
-  player = await createPlayer(video, { failed: fail, ended: () => void goOn(), tracksChanged: () => {
+  player = await createPlayer(video, captions, { failed: fail, ended: () => void goOn(), tracksChanged: () => {
     if (!player) return;
     setTracks(player.tracks());
     if (running) setPicture(player.size());

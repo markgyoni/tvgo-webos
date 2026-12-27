@@ -12,7 +12,7 @@ import { behind, chooseAudio, chooseSubtitles, current, hold, paused, play, prev
 const SLEEP = [15, 30, 60, 90, 120];
 
 function trackName(track: Track, among: Track[]): string {
-  const twins = among.filter((x) => x.language === track.language && x.description === track.description);
+  const twins = among.filter((x) => languageName(x.language) === languageName(track.language) && x.description === track.description);
   const more = [track.description ? t('audioDescription') : '', twins.length > 1 && track.channels > 2 ? '5.1' : ''].filter(Boolean).join(', ');
   // Still the same name twice: number them.
   const same = twins.filter((x) => x.channels > 2 === track.channels > 2);

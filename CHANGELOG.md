@@ -7,6 +7,9 @@ Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new mi
 - Log in on the TV itself, on Telekom's own page, with nothing to copy. Your password goes only to Telekom.
 - Logging in with a phone takes fewer steps: what you paste is sent by itself.
 - Set the bottom margin and the padding of the card shown while watching: Settings, Appearance. You see the card itself while you change them.
+- Subtitles now show on channels such as RTL, which send them as pictures. The subtitle size applies to them too.
+- RTL's third audio track is called Hungarian (described) instead of a second Original language.
+- A slider held with the pointer keeps it until OK is let go.
 
 ## 0.1.1 (2026-12-27)
 

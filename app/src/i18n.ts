@@ -336,6 +336,7 @@ const names: Record<string, [string, string]> = {
 };
 /** A language's name in the current language. Broadcasters use qaa and the like for "original". */
 export function languageName(code: string): string {
+  if (code === 'qnh') return `${languageName('hu')} (${t('audioDescription')})`; // the third track of RTL's films, next to Hungarian and the original
   const name = names[code.split('-')[0]!];
   if (name) return name[language() === 'hu' ? 0 : 1];
   return /^(q[a-t][a-z]|mul|und|)$/.test(code) ? t('originalLanguage') : code.toUpperCase();

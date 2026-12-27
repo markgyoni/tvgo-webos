@@ -5,6 +5,9 @@ import { URL, URLSearchParams } from 'url';
 import { demo, demoLogo, demoLong } from './demo';
 import { sendStream, streamFile } from './stream';
 
+/** 1920x1080, clear except for a white bar from 600 to 1304 across and 830 to 970 down. */
+const BAR = 'iVBORw0KGgoAAAANSUhEUgAAB4AAAAQ4AQMAAADSHVMAAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlMA/1uRIrUAAAF6SURBVHja7c8BCQAACAOw9y+tKQ6CW4MlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMBdUyIsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8sjyXyoroHDA0AAAAASUVORK5CYII=';
+
 const NAMES = ['Első', 'Hírek', 'Sport', 'Film', 'Mese', 'Zene', 'Tudomány', 'Utazás', 'Konyha', 'Történelem', 'Természet', 'Klasszikus'];
 const jwt = (name: string) => `eyJ${name}.eyJbody.signature`;
 
@@ -212,6 +215,13 @@ export function startFake(port = 0): Promise<Fake> {
             return res.end(box);
           }
           if (fake.demo && path === '/angel-one/dash.mpd') return void streamFile('dash.mpd').then((d) => res.end(demoLong(d.toString(), q.has('whole') ? 60 : 1)));
+          // Channel 1 has subtitles as RTL sends them: a picture as large as the screen for each. Here one, a white bar, for the whole minute.
+          if (q.get('c') === 'm1' && path === '/angel-one/dash.mpd') return void streamFile('dash.mpd').then((d) => res.end(d.toString().replace('</Period>',
+            '<AdaptationSet contentType="subtitle" mimeType="application/ttml+xml" lang="hun"><Representation id="pictures" bandwidth="100"><BaseURL>pictures.ttml</BaseURL></Representation></AdaptationSet></Period>')));
+          if (path === '/angel-one/pictures.ttml') {
+            res.writeHead(200, { 'Content-Type': 'application/ttml+xml' });
+            return res.end(`<?xml version="1.0" encoding="utf-8"?><tt xmlns="http://www.w3.org/ns/ttml" xmlns:smpte="http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt" xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang=""><head><metadata><smpte:image xml:id="S0" imageType="PNG" encoding="Base64">${BAR}</smpte:image></metadata><layout><region xml:id="imageRegion" tts:origin="0% 0%" tts:extent="100% 100%"></region></layout></head><body><div region="imageRegion" xml:id="img_S0" smpte:backgroundImage="#S0" begin="00:00:00.000" end="00:01:00.000"></div></body></tt>`);
+          }
           if (path.indexOf('/angel-one/') === 0) return sendStream(path.slice(11), req, res);
           const logo = path.match(/^\/logo\/(\d+)\.svg$/);
           if (!logo) { res.writeHead(404); return res.end(); }

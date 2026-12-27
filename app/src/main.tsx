@@ -16,7 +16,7 @@ import { adjusting, begin, checking, controls, loggingIn, menu, onKey, onPicture
 import './style.css';
 
 function App() {
-  let video!: HTMLVideoElement;
+  let video!: HTMLVideoElement, captions!: HTMLDivElement;
   createEffect(() => { document.documentElement.dataset.theme = theme(); });
   createEffect(() => {
     const kind = accent(), values = variables(kind === 'custom' ? hexOf(custom()) : PRESETS[kind], theme());
@@ -25,9 +25,10 @@ function App() {
   createEffect(() => { document.documentElement.style.setProperty('--card-bottom', cardBottom() + 'px'); document.documentElement.style.setProperty('--card-padding', cardPadding() + 'px'); });
   createEffect(() => { document.documentElement.dataset.subtitles = subtitleSize(); });
   createEffect(() => { document.documentElement.lang = language(); });
-  onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); watchForQuiet(); void begin(video); });
+  onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); watchForQuiet(); void begin(video, captions); });
   return <>
     <video ref={video} classList={{ corner: !!menu() && !adjusting() }} onClick={onPictureClick} />
+    <div class="captions" ref={captions} classList={{ corner: !!menu() && !adjusting() }} />
     <Radio />
     <Banner />
     <SkipAd />

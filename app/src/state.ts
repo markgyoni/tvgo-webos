@@ -251,10 +251,10 @@ export async function enter(): Promise<void> {
   }
 }
 
-export async function begin(video: HTMLVideoElement): Promise<void> {
+export async function begin(video: HTMLVideoElement, captions: HTMLElement): Promise<void> {
   const starting = startService();
   starting.catch(() => undefined); // looked at below
-  try { await startWatching(video, () => setBanner(true), login); } catch (e) {
+  try { await startWatching(video, captions, () => setBanner(true), login); } catch (e) {
     log('player: ' + (e as Error).message);
     return void setProblem({ ...explain(e), retrying: false });
   }

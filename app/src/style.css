@@ -155,8 +155,14 @@ button:focus .bar span { background: var(--on-accent); }
 .pad button { flex: none; width: 172px; height: 92px; margin: 8px; border-radius: 16px; text-align: center; font-size: 40px; }
 .pad .word { font-size: 30px; }
 
-[data-subtitles="small"] video::cue { font-size: .75em; }
-[data-subtitles="large"] video::cue { font-size: 1.35em; }
+/* Shaka draws the subtitles in here: texts, or pictures as large as the screen. */
+.captions { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.captions.corner { left: 1300px; top: 40px; width: 580px; height: 326px; z-index: 1; }
+.shaka-text-container { position: absolute; left: 0; top: 0; width: 100%; height: 100%; font-size: 48px; line-height: 1.4; color: #fff; }
+.corner .shaka-text-container { font-size: 16px; }
+.captions [style*="background-image"] { transform-origin: 50% 90%; }
+[data-subtitles="small"] .captions [style*="background-image"] { transform: scale(.75); }
+[data-subtitles="large"] .captions [style*="background-image"] { transform: scale(1.35); }
 
 .settings { padding: 48px 32px; }
 .settings h1 { margin-bottom: 32px; font-size: 48px; font-weight: bold; }

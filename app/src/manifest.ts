@@ -11,10 +11,10 @@ export function box(data: Uint8Array, name: string, from = 0): number {
 const SETS = /<AdaptationSet[\s\S]*?<\/AdaptationSet>/g;
 const attribute = (tag: string, name: string) => (tag.match(new RegExp(`\\s${name}="([^"]*)"`)) || [])[1];
 
-/** Takes out the marks of protection, and the tracks for fast winding, which nothing here uses. */
+/** Takes out the marks of protection, and the tracks for fast winding, which nothing here uses. Subtitles get the name that Shaka knows; it leaves out what is called "subtitle". */
 export function simple(xml: string): string {
   return xml.replace(SETS, (set) => (set.indexOf('dashif.org/guidelines/trickmode') >= 0 ? '' : set))
-    .replace(/<ContentProtection\b[^>]*\/>|<ContentProtection\b[\s\S]*?<\/ContentProtection>/g, '');
+    .replace(/<ContentProtection\b[^>]*\/>|<ContentProtection\b[\s\S]*?<\/ContentProtection>/g, '').replace(/(<AdaptationSet\b[^>]*\scontentType=)"subtitle"/g, '$1"text"');
 }
 
 /** The addresses of each protected track's first piece, which says what key it needs. */
