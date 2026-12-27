@@ -5,7 +5,7 @@ import { t } from './i18n';
 import { Bar, NumberOf, Star } from './Channels';
 import { following, hour } from './onair';
 import { banner, controls, menu, message, numberOf, pinAsked, typed, typedOwn } from './state';
-import { current, locked, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
+import { arriving, current, locked, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
 
 export function ChannelLine() {
   const now = showing, next = () => (replaying() ? undefined : following(current()!.id, spot()?.at));
@@ -61,6 +61,13 @@ export function Locked() {
 
 export function Paused() {
   return <Show when={paused() && !controls() && !menu()}><div class="notice calm">{t('paused')}</div></Show>;
+}
+
+/** The old sound goes on until the new one is there. */
+export function Arriving() {
+  return <Show when={!menu() && (arriving().audio || arriving().subtitles)}>
+    <div class="arriving" role="status"><span class="spinner" />{t(arriving().audio ? 'audioLoading' : 'subtitlesLoading')}</div>
+  </Show>;
 }
 
 export function SleepSoon() {

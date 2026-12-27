@@ -198,8 +198,17 @@ async function goOn(): Promise<void> {
   play(channel, next && (next.end <= Date.now() ? next.catchup : next.restart) ? next : null);
 }
 
-export function chooseAudio(track: Track): void { player!.chooseAudio(track.id); }
-export function chooseSubtitles(track: Track | null): void { player!.chooseSubtitles(track && track.id); }
+/** Tracks that have been chosen and are not there yet. */
+export const [arriving, setArriving] = createSignal<{ audio: boolean; subtitles: boolean }>({ audio: false, subtitles: false });
+const choices = { audio: 0, subtitles: 0 };
+function awaitTrack(kind: keyof typeof choices, there: Promise<void>): void {
+  const mine = ++choices[kind];
+  setArriving({ ...arriving(), [kind]: true });
+  const over = () => { if (mine === choices[kind]) setArriving({ ...arriving(), [kind]: false }); };
+  there.then(over, over);
+}
+export function chooseAudio(track: Track): void { awaitTrack('audio', player!.chooseAudio(track.id)); }
+export function chooseSubtitles(track: Track | null): void { awaitTrack('subtitles', player!.chooseSubtitles(track && track.id)); }
 export function sleepIn(minutes: number | null): void { batch(() => { setNow(Date.now()); setSleepAt(minutes === null ? null : Date.now() + minutes * MINUTE); }); }
 /** The last minute, when any key keeps the TV on. */
 export const sleepSoon = (): boolean => { const at = sleepAt(); return at !== null && at - now() <= MINUTE; };

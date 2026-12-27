@@ -70,6 +70,7 @@ async function watch(b) {
       await p.key('ok');
       await p.until(`the audio to change from ${before} to ${chosen}`, `!document.querySelector('.choicelist') && [...document.querySelectorAll('.controls .value')].some((e) => e.textContent === ${JSON.stringify(chosen)})`);
       await p.until('focus back on the button', focus('.controls'));
+      await p.until('the new sound to be there', `!document.querySelector('.arriving') && !document.querySelector('video').seeking`);
       await p.key('right'); await p.key('right'); await p.key('ok');
       await p.until('the sleep timer', `$text('.choicelist h2') === 'Elalvás'`);
       await p.key('down'); await p.key('ok');
@@ -160,7 +161,8 @@ async function extras(b) {
     const bar = `(() => { const e = document.querySelector('.captions [style*="background-image"]'); return e ? e.getBoundingClientRect().width : 0; })()`;
     await p.key('ok'); await p.until('the buttons', focus('.controls'));
     await p.click('.controls button', 'Subtitles'); await p.until('the subtitles', `!!document.querySelector('.choicelist')`);
-    await p.click('.choicelist button', 'Hungarian'); await p.until('a subtitle over the whole picture', `${bar} === 1920 && localStorage.getItem('subtitles') === 'hu'`);
+    await p.click('.choicelist button', 'Hungarian'); await p.until('the wait for it', `$text('.arriving') === 'Loading subtitles…'`); await p.shot('arriving');
+    await p.until('a subtitle over the whole picture', `${bar} === 1920 && localStorage.getItem('subtitles') === 'hu' && !document.querySelector('.arriving')`);
     await p.key('back'); await p.until('the buttons to go', `!document.querySelector('.controls')`); await p.shot('subtitles');
     await p.key('up'); await p.until('the list', focus('.row')); await p.until('it to fit the small picture', `Math.abs(${bar} - 580) < 1`);
     await p.key('left'); await p.key('left'); await down(4); await p.key('ok');

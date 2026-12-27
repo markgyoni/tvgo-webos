@@ -35,9 +35,10 @@ export interface Player {
   pause(): void;
   resume(): void;
   tracks(): Tracks;
-  chooseAudio(id: string): void;
-  /** null turns subtitles off. */
-  chooseSubtitles(id: string | null): void;
+  /** Resolves once it is heard, or when it no longer matters. */
+  chooseAudio(id: string): Promise<void>;
+  /** null turns subtitles off. Resolves once they are there. */
+  chooseSubtitles(id: string | null): Promise<void>;
 }
 export interface PlayerEvents { failed(p: Problem): void; tracksChanged(): void; ended(): void }
 
@@ -81,6 +82,7 @@ type AudioTrack = shaka.extern.AudioTrack;
 const audioId = (a: AudioTrack) => [a.language, a.roles.join(), a.channelsCount, a.label].join('|');
 const described = (t: { roles: string[] }) => t.roles.some((r) => /descri/.test(r));
 
+const TRACK_LATEST = 15000; // a new track that has not come by then is not waited for
 const KEY_FRESH = 10 * 60000, KNOWN_FRESH = 5 * 60000;
 /** Two addresses of the same stream: only the window's ends may differ. */
 export function sameStream(a: string, b: string): boolean {
@@ -192,6 +194,28 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
     return stream;
   };
 
+  // A chosen track, until its first piece for what is on now has come.
+  const awaited: Partial<Record<'audio' | 'text', () => void>> = {};
+  const forget = () => { awaited.audio?.(); awaited.text?.(); };
+  /** false: another choice or another stream came first, or nothing came at all. */
+  function arrival(type: 'audio' | 'text'): Promise<boolean> {
+    awaited[type]?.();
+    return new Promise((ok) => {
+      const done = (came: boolean) => { clearTimeout(timer); player.removeEventListener('segmentappended', look); delete awaited[type]; ok(came); };
+      // A piece of the old track that was still on its way belongs to the buffer's end, so it does not reach back to now.
+      const look = (e: unknown) => { const p = e as { contentType: string; start: number; end: number }; if (p.contentType === type && p.start <= video.currentTime + .1 && p.end > video.currentTime) done(true); };
+      const timer = setTimeout(() => done(false), TRACK_LATEST);
+      player.addEventListener('segmentappended', look);
+      awaited[type] = () => done(false);
+    });
+  }
+  /** The TV has seconds of the old sound in its decoder, and plays them to the end. Going to where it is already makes it drop them. */
+  const flush = (): Promise<void> => new Promise((ok) => {
+    const done = () => { clearTimeout(timer); video.removeEventListener('seeked', done); ok(); }, timer = setTimeout(done, 5000);
+    video.addEventListener('seeked', done);
+    video.currentTime = video.currentTime;
+  });
+
   let playing: Replay | null = null;
   /** The time of the broadcast at the stream's zero. */
   const zero = (): number | null => {
@@ -207,6 +231,7 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
     !playing ? null : playing.programme.end <= Date.now() ? (playing.at - playing.programme.start) / 1000 : new Date(playing.at), 'application/dash+xml');
   return {
     async start(channel, replay) {
+      forget();
       const mine = ++starts, began = Date.now(), overtaken = () => mine !== starts;
       let early: { manifest: string; preload: Promise<shaka.media.PreloadManager | null> } | null = null;
       const drop = () => { const e = early; early = null; if (e) e.preload.then((p) => p && p.destroy(), () => undefined); };
@@ -290,6 +315,7 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
       }
     },
     stop() {
+      forget();
       starts++;
       broken = null;
       address = folder = '';
@@ -328,16 +354,25 @@ export async function createPlayer(video: HTMLVideoElement, captions: HTMLElemen
         subtitles: player.getTextTracks().map((x) => ({ id: String(x.id), language: x.language, description: false, channels: 0, active: x.active })),
       };
     },
-    chooseAudio(id) {
+    async chooseAudio(id) {
       const track = player.getAudioTracks().find((a) => audioId(a) === id);
-      if (!track) return;
+      if (!track || track.active) return;
       preferred.audio.set(track.language);
+      const began = Date.now(), came = arrival('audio');
       player.selectAudioTrack(track);
+      if (!await came) return;
+      const loaded = Date.now() - began;
+      await flush();
+      log(`audio ${track.language} loaded after ${loaded} ms, playing after ${Date.now() - began} ms`);
     },
-    chooseSubtitles(id) {
+    async chooseSubtitles(id) {
       const track = player.getTextTracks().find((x) => String(x.id) === id) || null;
       preferred.subtitles.set(track ? track.language : '');
+      if (track && track.active) return;
+      const came = track && arrival('text');
+      if (!track) awaited.text?.();
       player.selectTextTrack(track);
+      await came;
     },
   };
 }

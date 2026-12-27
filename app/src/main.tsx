@@ -9,7 +9,7 @@ import { AdjustCard } from './AdjustCard';
 import { CheckPage } from './CheckPage';
 import { Controls } from './Controls';
 import { Dialogs } from './Dialogs';
-import { Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
+import { Arriving, Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
 import { hexOf, PRESETS, variables } from './colours';
 import { accent, cardBottom, cardPadding, custom, language, subtitleSize, theme } from './settings';
 import { adjusting, begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, transferring, watchForQuiet } from './state';
@@ -41,6 +41,7 @@ function App() {
     <Notice />
     <Locked />
     <Paused />
+    <Arriving />
     <Message />
     <SleepSoon />
     <Typed />

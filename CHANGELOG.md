@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new mi
 - Set the bottom margin and the padding of the card shown while watching: Settings, Appearance. You see the card itself while you change them.
 - Subtitles now show on channels such as RTL, which send them as pictures. The subtitle size applies to them too.
 - RTL's third audio track is called Hungarian (described) instead of a second Original language.
+- Another audio track is heard in about a second instead of five, and a spinner in the corner shows while audio or subtitles load.
 - A slider held with the pointer keeps it until OK is let go.
 
 ## 0.1.1 (2026-12-27)
