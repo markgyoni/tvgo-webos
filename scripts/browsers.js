@@ -188,6 +188,22 @@ async function extras(b) {
     await p.until('another colour', `${focus('.slider')} && ${accent} !== '${before}' && localStorage.getItem('custom').split(',')[0] === '89'`);
     await p.shot('settings-custom');
     await pressed('Orange'); await pressed('Dark'); await p.until('the sliders to go', `!document.querySelector('.slider') && ${accent} === '#ff7a4d'`);
+    // The card's place and size, seen on the card itself.
+    const box = () => p.run(`(() => { const r = document.querySelector('.banner').getBoundingClientRect(), a = document.querySelector('.adjust').getBoundingClientRect(); return { bottom: 1080 - r.bottom, height: r.height, apart: r.top - a.bottom }; })()`);
+    await p.run(`[...document.querySelectorAll('.settings button')].find((x) => x.textContent === 'English').focus()`); await p.key('down'); await p.key('ok');
+    await p.until('the card over the whole picture', `${focus('.adjust .slider')} && !!document.querySelector('.sample .buttons button') && document.querySelector('video').offsetWidth === 1920`);
+    const first = await box();
+    await p.shot('card');
+    for (let i = 0; i < 12; i++) await p.key('right');
+    await p.key('down'); for (let i = 0; i < 10; i++) await p.key('right');
+    const largest = await box();
+    await p.click('.adjust .slider', 'Bottom', .5); // the pointer stops at the steps too
+    if (await p.run(`Number(localStorage.getItem('cardBottom')) % 10 || document.querySelectorAll('.adjust .mark').length !== 31`)) throw new Error('not on a step');
+    if (first.bottom !== 60 || largest.bottom !== 160 || largest.height !== first.height + 64 || largest.apart < 0) throw new Error('the card: ' + JSON.stringify([first, largest]));
+    await p.shot('card-pointed');
+    await p.key('down'); await p.key('down'); await p.key('ok'); await p.until('the usual size', `localStorage.getItem('cardBottom') === '60' && localStorage.getItem('cardPadding') === '28'`);
+    await p.key('up'); await p.key('up'); await p.key('left'); await p.key('back');
+    await p.until('the settings again', `!document.querySelector('.adjust') && !document.querySelector('.sample') && document.activeElement.textContent === 'Set its place and size' && document.querySelector('video').offsetWidth === 580 && localStorage.getItem('cardBottom') === '50'`);
     await part('Parental lock', '12+');
     await p.run(`[...document.querySelectorAll('.choices button')].find((x) => x.textContent === '12+').focus()`);
     await p.key('ok'); await p.until('the PIN pad', focus('.pad'));

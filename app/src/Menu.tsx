@@ -9,8 +9,9 @@ import { refocus, useLayer } from './nav';
 import { Search, searchKey } from './Search';
 import { Series } from './Series';
 import { clock, hour } from './onair';
-import { Settings, settingsKey } from './SettingsScreen';
-import { closeMenu, menu, setMenu, type Menu as Tab } from './state';
+import { Settings } from './SettingsScreen';
+import { sliderKey } from './Slider';
+import { adjusting, closeMenu, menu, setMenu, type Menu as Tab } from './state';
 
 const TABS: { id: Tab; icon: string }[] = [
   { id: 'channels', icon: 'M4 6h16M4 12h16M4 18h16' },
@@ -23,9 +24,9 @@ const TABS: { id: Tab; icon: string }[] = [
 
 export function Menu() {
   let root!: HTMLDivElement;
-  useLayer(() => root, closeMenu, (key) => movingKey(key) || guideKey(key) || searchKey(key) || settingsKey(key));
+  useLayer(() => root, closeMenu, (key) => movingKey(key) || guideKey(key) || searchKey(key) || sliderKey(key));
   createEffect(on(menu, () => queueMicrotask(refocus), { defer: true }));
-  return <div class="menu" ref={root}>
+  return <div class="menu" classList={{ unseen: adjusting() }} ref={root}>
     <nav class="rail" data-group>
       <div class="brand"><Logo /><p class="name">{t('appName')}</p></div>
       <For each={TABS}>{(tab) =>

@@ -138,6 +138,8 @@ const [typedDigits, setTyped] = createSignal('');
 export const typed = typedDigits;
 /** The page with the TV's abilities is open. */
 export const [checking, setChecking] = createSignal(false);
+/** The card shown while watching is being given its place and size. */
+export const [adjusting, setAdjusting] = createSignal(false);
 /** The page for exporting and importing settings is open. */
 export const [transferring, setTransferring] = createSignal(false);
 /** A question to answer with yes or no. */
@@ -330,7 +332,7 @@ export function watchForQuiet(): void {
     if (document.hidden) used = Date.now();
     if (!menu() || picture() === null || paused() || Date.now() - used < (transferring() ? AT_THE_PHONE : LEFT_ALONE)) return;
     log('menu left alone: back to the picture');
-    batch(() => { setQuestion(null); setForSettings(null); setChecking(false); setTransferring(false); setMenu(null); });
+    batch(() => { setQuestion(null); setForSettings(null); setChecking(false); setTransferring(false); setAdjusting(false); setMenu(null); });
   }, 5000);
 }
 

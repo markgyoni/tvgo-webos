@@ -5,9 +5,9 @@ import { hexOf, type Hsl, PRESETS, RANGE } from './colours';
 import { t, type Text } from './i18n';
 import { loadPin } from './lock';
 import { Logo } from './Logo';
-import type { Key } from './nav';
 import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setStartIn, setSubtitleSize, setTheme, startIn, subtitleSize, theme } from './settings';
-import { askPin, logout, setChecking, setMessage, setQuestion, setTransferring, status } from './state';
+import { Slider } from './Slider';
+import { askPin, logout, setAdjusting, setChecking, setMessage, setQuestion, setTransferring, status } from './state';
 
 const PARTS = ['look', 'watching', 'channels', 'lock', 'account', 'about'] as const;
 const [part, setPart] = createSignal<typeof PARTS[number]>('look');
@@ -57,38 +57,25 @@ function Look() {
       ['magenta', colour(PRESETS.magenta, 'magenta')], ['orange', colour(PRESETS.orange, 'orange')], ['blue', colour(PRESETS.blue, 'blue')],
       ['custom', () => <><span class="swatch" style={{ background: hexOf(custom()) }} />{t('custom')}</>]]} />
     <Show when={accent() === 'custom'}>
-      <Slider name="hue" of="h" from={0} to={359} step={5} />
-      <Slider name="saturation" of="s" from={RANGE.s[0]} to={RANGE.s[1]} step={5} />
-      <Slider name="lightness" of="l" from={RANGE.l[0]} to={RANGE.l[1]} step={2} />
+      <ColourSlider name="hue" of="h" from={0} to={359} step={5} />
+      <ColourSlider name="saturation" of="s" from={RANGE.s[0]} to={RANGE.s[1]} step={5} />
+      <ColourSlider name="lightness" of="l" from={RANGE.l[0]} to={RANGE.l[1]} step={2} />
     </Show>
     {/* Each language is written in itself, so that it can be found from the other one. */}
     <Choice title="language" value={language()} options={[['hu', () => 'Magyar'], ['en', () => 'English']]} choose={setLanguage} />
+    <section>
+      <h2>{t('card')}</h2>
+      <div class="choices"><button data-nav onClick={() => setAdjusting(true)}>{t('adjust')}</button></div>
+    </section>
   </>;
 }
 
-// Left and right belong to the slider in focus.
-const sliders = new Map<Element, (by: number) => void>();
-export function settingsKey(key: Key): boolean {
-  const slide = document.activeElement && sliders.get(document.activeElement);
-  if (!slide || (key !== 'left' && key !== 'right')) return false;
-  slide(key === 'left' ? -1 : 1);
-  return true;
-}
-
 /** One of the three numbers that make up the viewer's own colour. */
-function Slider(p: { name: Text; of: keyof Hsl; from: number; to: number; step: number }) {
-  let track!: HTMLSpanElement;
-  const value = () => custom()[p.of];
+function ColourSlider(p: { name: Text; of: keyof Hsl; from: number; to: number; step: number }) {
   const set = (v: number) => setCustom({ ...custom(), [p.of]: p.of === 'h' ? (v + 360) % 360 : Math.max(p.from, Math.min(p.to, v)) });
-  const point = (e: MouseEvent) => { const b = track.getBoundingClientRect(); set(Math.round(p.from + Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * (p.to - p.from))); };
   // What the colour would be along the way.
   const colours = createMemo(() => [0, 1, 2, 3, 4, 5, 6].map((i) => hexOf({ ...custom(), [p.of]: p.from + (i / 6) * (p.to - p.from) })).join());
-  const listen = (e: HTMLElement) => { sliders.set(e, (by) => set(value() + by * p.step)); };
-  return <button class="slider" data-nav role="slider" aria-label={t(p.name)} aria-valuemin={p.from} aria-valuemax={p.to} aria-valuenow={value()} ref={listen}
-    onClick={(e) => { if (e.detail) point(e); }} onMouseMove={(e) => { if (e.buttons & 1) point(e); }}>
-    <span class="name">{t(p.name)}</span>
-    <span class="track" ref={track} style={{ background: `linear-gradient(90deg, ${colours()})` }}><span class="knob" style={{ left: `${((value() - p.from) / (p.to - p.from)) * 100}%`, background: hexOf(custom()) }} /></span>
-  </button>;
+  return <Slider name={p.name} value={custom()[p.of]} from={p.from} to={p.to} step={p.step} set={set} track={`linear-gradient(90deg, ${colours()})`} knob={hexOf(custom())} />;
 }
 
 function Lock() {

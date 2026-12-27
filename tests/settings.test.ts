@@ -49,6 +49,15 @@ test('brings older settings up to date, one format at a time', () => {
   expect(upgrade({ a: '1' }, 3, steps)).toEqual({ a: '1' });
 });
 
+test('keeps the size of the card within its limits', async () => {
+  const s = await start({ cardBottom: '9999', cardPadding: '40' });
+  expect([s.cardBottom(), s.cardPadding()]).toEqual([60, 40]);
+  s.setCardBottom(-10); s.setCardPadding(500);
+  expect([s.cardBottom(), saved.get('cardBottom'), s.cardPadding(), saved.get('cardPadding')]).toEqual([0, '0', 60, '60']);
+  expect(s.changes({ cardBottom: '100' })).toEqual(['cardBottom']);
+  for (const bad of ['', '-1', '161', '1.5', 'x']) expect(s.changes({ cardBottom: bad }), bad).toBeNull();
+});
+
 test('damaged notes do not stop the app', async () => {
   const s = await start({ theme: 'x', accent: '', custom: 'a,b', series: '[null,{"id":"s","title":"T"}]' });
   expect([s.theme(), s.accent(), s.followed()]).toEqual(['dark', 'magenta', [{ id: 's', title: 'T' }]]);

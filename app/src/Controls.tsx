@@ -58,27 +58,32 @@ function fromStart(): void {
   if (replaying() || (s && s.from <= p.start)) seek(p.start); else play(current()!, p);
 }
 
+/** What is on, with everything that can be done. */
+export function Card(p: { ref?: (e: HTMLDivElement) => void }) {
+  const Button = (p: { name: Text; value?: JSX.Element; first?: boolean; press: () => void }) =>
+    <button data-nav data-first={p.first ? '' : undefined} onClick={p.press}><span class="what">{t(p.name)}</span><Show when={p.value}><span class="value">{p.value}</span></Show></button>;
+  return <div class="banner controls" ref={p.ref}>
+    <ChannelLine />
+    <TimeBar />
+    <div class="buttons">
+      <Button name={paused() ? 'resume' : 'pause'} first press={() => hold(!paused())} />
+      <Show when={adNow()}><Button name="skipAds" press={skipAd} /></Show>
+      <Show when={showing() && (replaying() || showing()!.restart)}><Button name="fromStart" press={fromStart} /></Show>
+      <Show when={behind()}><Button name="live" press={() => play(current()!)} /></Show>
+      <Button name="channels" press={openMenu} />
+      <Show when={previous()}>{(c) => <Button name="previous" value={c().name} press={playPrevious} />}</Show>
+      <Show when={tracks().audio.length > 1}><Button name="audio" value={activeName(tracks().audio)} press={() => setPicker('audio')} /></Show>
+      <Show when={tracks().subtitles.length}><Button name="subtitles" value={activeName(tracks().subtitles)} press={() => setPicker('subtitles')} /></Show>
+      <Button name="sleep" value={sleepLeft() === null ? t('off') : `${sleepLeft()} ${t('minutes')}`} press={() => setPicker('sleep')} />
+    </div>
+  </div>;
+}
+
 export function Controls() {
   let root!: HTMLDivElement;
   useLayer(() => root, closeControls, windKey);
-  const Button = (p: { name: Text; value?: JSX.Element; first?: boolean; press: () => void }) =>
-    <button data-nav data-first={p.first ? '' : undefined} onClick={p.press}><span class="what">{t(p.name)}</span><Show when={p.value}><span class="value">{p.value}</span></Show></button>;
   return <>
-    <div class="banner controls" ref={root}>
-      <ChannelLine />
-      <TimeBar />
-      <div class="buttons">
-        <Button name={paused() ? 'resume' : 'pause'} first press={() => hold(!paused())} />
-        <Show when={adNow()}><Button name="skipAds" press={skipAd} /></Show>
-        <Show when={showing() && (replaying() || showing()!.restart)}><Button name="fromStart" press={fromStart} /></Show>
-        <Show when={behind()}><Button name="live" press={() => play(current()!)} /></Show>
-        <Button name="channels" press={openMenu} />
-        <Show when={previous()}>{(c) => <Button name="previous" value={c().name} press={playPrevious} />}</Show>
-        <Show when={tracks().audio.length > 1}><Button name="audio" value={activeName(tracks().audio)} press={() => setPicker('audio')} /></Show>
-        <Show when={tracks().subtitles.length}><Button name="subtitles" value={activeName(tracks().subtitles)} press={() => setPicker('subtitles')} /></Show>
-        <Button name="sleep" value={sleepLeft() === null ? t('off') : `${sleepLeft()} ${t('minutes')}`} press={() => setPicker('sleep')} />
-      </div>
-    </div>
+    <Card ref={(e) => { root = e; }} />
     <Show when={picker()} keyed>{(p) => <Choices of={p} />}</Show>
   </>;
 }

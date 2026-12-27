@@ -78,6 +78,7 @@ Semantic versioning. `package.json` holds the only version number; TVs only take
 ### Settings
 
 - A new setting: `remembered(…, name)` in `settings.ts`, or `keep` for a list, with a check of its values. That also puts it in the exported file. Leave the name out for what belongs to one TV or is on the Telekom account.
+- The card while watching (`Card` in `Controls.tsx`, and the banner) takes its bottom margin and padding from `--card-bottom` and `--card-padding`; `AdjustCard.tsx` sets them over the real card. What stands on the card, like the list of audio tracks, counts from them too.
 - When the form of a saved value changes, raise `FORMAT` in `shared/settingsFile.ts` and add a step: it converts both the TV's settings and older files.
 - Import (`Transfer.tsx`): the phone's file goes through `transfer.ts` to the app, which checks all of it, says what changes, and asks for the PIN if the parental lock would change.
 

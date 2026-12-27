@@ -5,13 +5,14 @@ import { Login } from './Login';
 import { Transfer } from './Transfer';
 import { Menu } from './Menu';
 import { startNav } from './nav';
+import { AdjustCard } from './AdjustCard';
 import { CheckPage } from './CheckPage';
 import { Controls } from './Controls';
 import { Dialogs } from './Dialogs';
 import { Banner, Locked, Message, Notice, Paused, Radio, SkipAd, SleepSoon, Typed } from './Overlays';
 import { hexOf, PRESETS, variables } from './colours';
-import { accent, custom, language, subtitleSize, theme } from './settings';
-import { begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, transferring, watchForQuiet } from './state';
+import { accent, cardBottom, cardPadding, custom, language, subtitleSize, theme } from './settings';
+import { adjusting, begin, checking, controls, loggingIn, menu, onKey, onPictureClick, onUse, setMessage, transferring, watchForQuiet } from './state';
 import './style.css';
 
 function App() {
@@ -21,11 +22,12 @@ function App() {
     const kind = accent(), values = variables(kind === 'custom' ? hexOf(custom()) : PRESETS[kind], theme());
     Object.keys(values).forEach((name) => document.documentElement.style.setProperty(name, values[name]!));
   });
+  createEffect(() => { document.documentElement.style.setProperty('--card-bottom', cardBottom() + 'px'); document.documentElement.style.setProperty('--card-padding', cardPadding() + 'px'); });
   createEffect(() => { document.documentElement.dataset.subtitles = subtitleSize(); });
   createEffect(() => { document.documentElement.lang = language(); });
   onMount(() => { startNav(onUse, onKey); startAds(() => setMessage('adsSkipped')); watchForQuiet(); void begin(video); });
   return <>
-    <video ref={video} classList={{ corner: !!menu() }} onClick={onPictureClick} />
+    <video ref={video} classList={{ corner: !!menu() && !adjusting() }} onClick={onPictureClick} />
     <Radio />
     <Banner />
     <SkipAd />
@@ -33,6 +35,7 @@ function App() {
     <Show when={menu()}><Menu /></Show>
     <Show when={loggingIn()}><Login /></Show>
     <Show when={transferring()}><Transfer /></Show>
+    <Show when={adjusting()}><AdjustCard /></Show>
     <Show when={checking()}><CheckPage /></Show>
     <Notice />
     <Locked />

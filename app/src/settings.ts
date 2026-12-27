@@ -68,11 +68,24 @@ function remembered<T extends string>(key: string, options: readonly T[], first:
   return [value, set] as const;
 }
 
+/** A whole number that is remembered on the TV and exported. */
+function measured(key: string, { from, to, first }: { from: number; to: number; first: number }, name: Text) {
+  const saved = note(key), good = (v: string | null) => /^\d{1,4}$/.test(v || '') && Number(v) >= from && Number(v) <= to;
+  const [value, change] = createSignal(good(saved.get()) ? Number(saved.get()) : first);
+  const set = (v: number) => { change(Math.max(from, Math.min(to, v))); saved.set(String(value())); };
+  keep(key, { name, valid: good, get: () => String(value()), set: (v) => set(Number(v)) });
+  return [value, set] as const;
+}
+
 /** The first start follows the TV's own language. */
 export const languageOf = (locale: string): Language => (/^hu/i.test(locale) ? 'hu' : 'en');
 
 export const [theme, setTheme] = remembered<Theme>('theme', ['dark', 'black', 'light'], 'dark', 'theme');
 export const [accent, setAccent] = remembered<Accent>('accent', ['magenta', 'orange', 'blue', 'custom'], 'magenta', 'accent');
+/** The card shown while watching, in pixels of 1920x1080. At the most it still leaves room for the sliders above it. */
+export const CARD = { bottom: { from: 0, to: 160, step: 10, first: 60 }, padding: { from: 8, to: 60, step: 4, first: 28 } } as const;
+export const [cardBottom, setCardBottom] = measured('cardBottom', CARD.bottom, 'card');
+export const [cardPadding, setCardPadding] = measured('cardPadding', CARD.padding, 'card');
 /** For how many seconds the channel's name shows after a change. */
 export const [bannerTime, setBannerTime] = remembered<'3' | '5' | '10'>('bannerTime', ['3', '5', '10'], '5', 'bannerTime');
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language), 'language');
