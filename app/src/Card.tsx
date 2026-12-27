@@ -6,8 +6,7 @@ import { clock, episode, hour } from './onair';
 import { usePlot } from './plot';
 import { reminded, toggleReminder } from './reminders';
 import { follows, toggleSeries } from './followed';
-import { leftAt, setMenu, watchLive } from './state';
-import { play } from './watch';
+import { leftAt, setMenu, tune, watchLive } from './state';
 
 /** All about one programme, and what can be done with it. */
 export function Card(p: { channel: Channel; programme: Programme; close: () => void }) {
@@ -15,7 +14,7 @@ export function Card(p: { channel: Channel; programme: Programme; close: () => v
   const plot = usePlot(() => p.channel.id, () => p.programme.start);
   const left = () => leftAt(p.channel.id, p.programme.start);
   const over = () => p.programme.end <= clock(), coming = () => p.programme.start > clock();
-  const replay = (at: number | null) => { const { channel, programme } = p; setMenu(null); play(channel, programme, at); };
+  const replay = (at: number | null) => { const { channel, programme } = p; setMenu(null); tune(channel, programme, at); };
   useLayer(() => root, () => p.close());
   return <div class="card" ref={root} role="dialog">
     <h1>{p.programme.title}</h1>

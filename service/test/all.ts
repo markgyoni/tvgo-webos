@@ -86,9 +86,16 @@ test('changes favourites and the order on the account', true, async ({ fake }) =
   const list = async (): Promise<Channel[]> => (await call(HERE + '/api/channels')).json;
   const favourites = async () => (await list()).filter((c) => c.favourite).map((c) => c.id);
   assert.deepStrictEqual(await favourites(), ['2', '42']);
-  await call(HERE + '/api/favourite', '{"id":"5","on":true}');
+  // New ones go last, also when two are chosen at the same time.
+  await Promise.all([call(HERE + '/api/favourite', '{"id":"5","on":true}'), call(HERE + '/api/favourite', '{"id":"4","on":true}')]);
+  assert.deepStrictEqual(await favourites(), ['2', '42', '5', '4']);
+  await call(HERE + '/api/favourite', '{"id":"4","on":false}');
   await call(HERE + '/api/favourite', '{"id":"2","on":false}');
-  assert.deepStrictEqual(await favourites(), ['5', '42']);
+  assert.deepStrictEqual(await favourites(), ['42', '5']);
+  // Without the order it is still a favourite.
+  fake.once['/bff/epg/channel/order'] = { status: 500, body: {} };
+  assert.strictEqual((await call(HERE + '/api/favourite', '{"id":"6","on":true}')).status, 200);
+  await call(HERE + '/api/favourite', '{"id":"6","on":false}');
   assert.strictEqual((await call(HERE + '/api/favourite', '{"id":"none","on":true}')).json.code, 'unknownChannel');
   // Set in Telekom's own app since; 777 is not in the subscription.
   fake.order = [3, 1, 777, 2];
@@ -266,7 +273,8 @@ test('lists the episodes of the followed series', true, async () => {
 });
 
 test('finds the advertising in a finished programme, without opening it', true, async ({ fake, play }) => {
-  const end = Math.floor(Date.now() / HOUR) * HOUR, start = end - HOUR;
+  // An hour is only looked at a minute after its end.
+  const end = Math.floor((Date.now() - 61000) / HOUR) * HOUR, start = end - HOUR;
   const ask = async (channel: string) => (await call(`${HERE}/api/breaks?channel=${channel}&start=${start}&end=${end}&from=${start}`)).json as Breaks;
   await play('2');
   const rolls = fake.seen.rolls.length;

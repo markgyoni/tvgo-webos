@@ -35,10 +35,10 @@ video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; backgrou
 /* While a menu is open the picture goes on in its corner. */
 video.corner { left: 1300px; top: 40px; width: 580px; height: 326px; z-index: 1; box-shadow: 0 0 0 3px var(--raised), 0 16px 48px rgba(0, 0, 0, .45); }
 .rail { position: relative; flex: none; width: 200px; padding: 28px 16px; background: var(--rail); }
-.rail .brand { margin-bottom: 20px; text-align: center; font-size: 22px; line-height: 26px; color: var(--quiet); }
+.rail .brand { margin: 0 -12px 20px; text-align: center; font-size: 22px; line-height: 26px; color: var(--quiet); }
 .logo { display: block; color: var(--accent); }
 .rail .logo { width: 84px; height: 84px; margin: 0 auto 2px; }
-.brand .name { font-size: 32px; line-height: 38px; font-weight: bold; color: var(--text); }
+.brand .name { font-size: 25px; line-height: 38px; font-weight: bold; color: var(--text); }
 .rail .clock { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; font-size: 32px; color: var(--quiet); }
 .rail button { display: block; width: 100%; padding: 12px 4px; margin-bottom: 8px; border-radius: 16px; text-align: center; font-size: 24px; }
 .rail button.on, .categories button.on { background: var(--chosen); }
@@ -62,11 +62,20 @@ video.corner { left: 1300px; top: 40px; width: 580px; height: 326px; z-index: 1;
 .row .name, .row .title { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 40px; }
 .row .title { font-size: 26px; line-height: 34px; color: var(--quiet); }
 .row .star { width: 28px; height: 28px; margin-left: 12px; vertical-align: -3px; fill: var(--mark); }
+.number .star, .typed .star { width: .72em; height: .72em; margin: 0 .2em 0 0; fill: var(--mark); vertical-align: 0; }
+.line .number.own { opacity: 1; }
 .row.on .name { color: var(--mark); font-weight: bold; }
 .row:focus .number, .row:focus .name, .row:focus .title { color: var(--on-accent); }
 .row:focus .star { fill: var(--on-accent); }
-.row.moved:focus { box-shadow: inset 0 0 0 6px var(--text); }
-.moving .row:not(.moved) { opacity: .55; }
+/* A favourite on its way to another place hovers over the others, which make room for it. */
+.moving .row { will-change: transform; transition: transform .18s ease-out; }
+.moving .row:not(.moved) { opacity: .6; }
+.row.moved { z-index: 1; }
+.row.up { box-shadow: 0 6px 12px rgba(0, 0, 0, .35), 0 28px 56px rgba(0, 0, 0, .6); }
+.moving .row.held { transition-duration: .1s; }
+.row .handle { flex: none; display: flex; align-items: center; justify-content: center; align-self: stretch; width: 80px; margin-right: -20px; }
+.handle svg { width: 40px; height: 40px; fill: none; stroke: var(--quiet); stroke-width: 3; stroke-linecap: round; }
+.row:focus .handle svg { stroke: var(--on-accent); }
 .empty { padding: 24px; color: var(--quiet); }
 
 .bar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: rgba(128, 122, 138, .45); }

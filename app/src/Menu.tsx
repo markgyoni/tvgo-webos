@@ -1,9 +1,10 @@
 import { createEffect, For, Match, on, Switch } from 'solid-js';
-import { Channels, movingKey } from './Channels';
+import { Channels } from './Channels';
 import { Continue } from './Continue';
 import { Guide, guideKey } from './Guide';
 import { t } from './i18n';
 import { Logo } from './Logo';
+import { movingKey } from './moving';
 import { refocus, useLayer } from './nav';
 import { Search, searchKey } from './Search';
 import { Series } from './Series';
@@ -26,7 +27,7 @@ export function Menu() {
   createEffect(on(menu, () => queueMicrotask(refocus), { defer: true }));
   return <div class="menu" ref={root}>
     <nav class="rail" data-group>
-      <div class="brand"><Logo /><p class="name">{t('appName')}</p><p>{t('appPart')}</p></div>
+      <div class="brand"><Logo /><p class="name">{t('appName')}</p></div>
       <For each={TABS}>{(tab) =>
         <button data-nav data-home={menu() === tab.id ? '' : undefined} classList={{ on: menu() === tab.id }} aria-current={menu() === tab.id ? 'page' : undefined} onClick={() => setMenu(tab.id)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>

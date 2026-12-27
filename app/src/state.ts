@@ -8,8 +8,10 @@ import type { Text } from './i18n';
 import type { Key } from './nav';
 import { loadPin } from './lock';
 import { loadOnAir, startClock } from './onair';
+import { ALL, beside, byNumber, FAVOURITES, type Lineup, members, moved } from './lineup';
 import { explain } from './player';
-import { bannerTime, channelsNote, hiddenNote, lastChannel, pairs } from './settings';
+import { bannerTime, channelsNote, hiddenNote, lastChannel, pairs, startIn } from './settings';
+import { placeForNew } from '../../shared/order';
 import { onlyHd, shortName, twins } from './twins';
 import { behind, current, hold, locked, paused, picture, play, prepare, previous, problem, quit, setProblem, sleepIn, sleepSoon, startWatching, unlock, wind } from './watch';
 
@@ -30,10 +32,13 @@ function fading<T>(ms: () => number) {
 export const [status, setStatus] = createSignal<Status | null>(null);
 // A store, so that a changed channel or order redraws only what changed.
 const [store, setStore] = createStore<{ channels: Channel[] }>({ channels: [] });
-/** The channels to show. */
+/** The channels to show, by Telekom's numbers. */
 export const channels = (): Channel[] => store.channels;
+const [favouriteIds, setFavouriteIds] = createSignal<string[]>([]);
+/** Of those the favourites, in the viewer's own order. */
+const favourites = createRoot(() => createMemo(() => favouriteIds().map((id) => store.channels.find((c) => c.id === id)!).filter(Boolean)));
 let everyone: Channel[] = [];
-/** All of the subscription, as Telekom names them. */
+/** All of the subscription, as Telekom names them and in the account's order, which is that of the favourites. */
 export const allChannels = (): Channel[] => everyone;
 const named = () => (pairs() === 'hd' ? onlyHd(everyone) : everyone.map((c) => ({ ...c })));
 // The channels the viewer has hidden. Telekom knows nothing of it.
@@ -45,12 +50,13 @@ export const away = (id: string): boolean => gone.has(id);
 const [hiddenChannels, setHiddenChannels] = createSignal<Channel[]>([], { equals: (a, b) => a.length === b.length && a.every((c, i) => c.id === b[i]!.id && c.name === b[i]!.name) });
 export { hiddenChannels };
 function arrange(): void {
-  const list = named();
+  const list = named(), sorted = byNumber(list);
   gone = new Set(hidden);
   if (hidden.length && pairs() === 'hd') twins(everyone).forEach((twin, id) => { if (gone.has(twin.id)) gone.add(id); });
   batch(() => {
-    setStore('channels', reconcile(list.filter((c) => !gone.has(c.id)), { key: 'id' }));
-    setHiddenChannels(list.filter((c) => gone.has(c.id)));
+    setStore('channels', reconcile(sorted.filter((c) => !gone.has(c.id)), { key: 'id' }));
+    setFavouriteIds(list.filter((c) => c.favourite && !gone.has(c.id)).map((c) => c.id));
+    setHiddenChannels(sorted.filter((c) => gone.has(c.id)));
   });
 }
 export function hideChannel(id: string, on: boolean): void {
@@ -83,8 +89,39 @@ function shownFor(of: Channel | undefined): Channel | undefined {
 function knownChannels(): Channel[] {
   try { return JSON.parse(channelsNote.get() || '[]') as Channel[]; } catch (e) { return []; }
 }
-/** The category chosen in the channel list; empty for all. */
-export const [category, setCategory] = createSignal('');
+const lineup = (): Lineup => ({ channels: channels(), favourites: favourites(), hidden: hiddenChannels() });
+export const channelsOf = (category: string): Channel[] => members(category, lineup());
+/** The category looked at in the channel list. */
+export const [category, setCategory] = createSignal<string>(startIn() === 'favourites' ? FAVOURITES : ALL);
+/** The one that the channel buttons go round in: where the channel was chosen. */
+const [chosenRound, setRound] = createSignal<string>(category());
+/** A category that has become empty counts as all. */
+export const round = (): string => (channelsOf(chosenRound()).length ? chosenRound() : ALL);
+/** A channel's place in a list, by itself or with its HD twin. */
+function placeIn(list: Channel[], of: Channel): number {
+  const at = list.findIndex((c) => c.id === of.id), twin = at < 0 && pairs() === 'hd' ? twins(everyone).get(of.id) : undefined;
+  return twin ? list.findIndex((c) => c.id === twin.id) : at;
+}
+/** The number to show for the channel that plays: the viewer's own among the favourites. */
+export function numberOf(channel: Channel): { number: number; own: boolean } {
+  const at = round() === FAVOURITES ? placeIn(favourites(), channel) : -1;
+  return at < 0 ? { number: channel.number, own: false } : { number: at + 1, own: true };
+}
+/** Plays a channel chosen outside the channel list: the category stays if the channel is in it. */
+export function tune(channel: Channel, programme: Programme | null = null, at: number | null = null): void {
+  batch(() => {
+    if (placeIn(channelsOf(round()), channel) < 0) setRound(ALL);
+    play(channel, programme, at);
+  });
+}
+/** Plays a channel chosen in a category, and stays in that one. */
+export function choose(channel: Channel, from: string): void {
+  batch(() => {
+    setRound(from);
+    setMenu(null);
+    if (channel.id !== current()?.id) play(channel); else setBanner(true);
+  });
+}
 /** A short message, shown for a moment. */
 export const [message, setMessage] = fading<Text>(() => 5000);
 export const [loggingIn, setLoggingIn] = createSignal(false);
@@ -130,12 +167,16 @@ function change(list: Channel[], save: Promise<object>): void {
   save.catch((e: Error) => { log('not saved: ' + e.message); setChannels(before); setMessage('notSaved'); });
 }
 export function setFavourite(channel: Channel, on: boolean): void {
-  change(everyone.map((c) => (c.id === channel.id ? { ...c, favourite: on } : c)), api.favourite(channel.id, on));
+  const list = everyone.map((c) => (c.id === channel.id ? { ...c, favourite: on } : c));
+  // The service puts it there on the account too.
+  const before = on ? placeForNew(list.map((c) => c.id), list.filter((c) => c.favourite).map((c) => c.id), channel.id) : undefined;
+  change(before === undefined ? list : moved(list, channel.id, before), api.favourite(channel.id, on));
 }
-export function moveChannel(id: string, before: string | null): void {
-  const list = everyone.filter((c) => c.id !== id), at = before === null ? list.length : list.findIndex((c) => c.id === before);
-  list.splice(at, 0, everyone.find((c) => c.id === id)!);
-  change(list, api.move(id, before));
+/** Gives a favourite another place among the favourites, counted from zero. */
+export function moveFavourite(id: string, to: number): void {
+  const rest = favourites().filter((c) => c.id !== id).map((c) => c.id), next = rest[to];
+  const before = next || placeForNew(everyone.map((c) => c.id), rest, id);
+  if (before !== undefined) change(moved(everyone, id, before), api.move(id, before));
 }
 
 /** Programmes watched in part, on any of the account's devices. */
@@ -155,18 +196,19 @@ export function goOnWith(p: Position): void {
   if (!channel) return;
   const programme: Programme = { id: p.programme, start: p.start, end: p.end, title: p.title, catchup: true, restart: true };
   setMenu(null);
-  play(channel, programme, leftAt(p.channel, p.start));
+  tune(channel, programme, leftAt(p.channel, p.start));
 }
 
 /** Shows what is on a channel now. */
 export function watchLive(channel: Channel): void {
   setMenu(null);
-  if (channel.id !== current()?.id || behind()) play(channel);
+  if (channel.id !== current()?.id || behind()) tune(channel);
 }
 export async function logout(): Promise<void> {
   quit();
   try { await api.logout(); } catch (e) { log('logout: ' + (e as Error).message); return void setProblem({ ...explain(e), retrying: false }); }
   setChannels([]);
+  setRound(startIn() === 'favourites' ? FAVOURITES : ALL);
   setPositions([]);
   login();
 }
@@ -191,7 +233,7 @@ export async function enter(): Promise<void> {
     if (playing) quit(); // no longer in the subscription
     if (!list.length) return void setProblem({ text: 'noChannels', kind: 'final', retrying: false });
     const last = playable(list.find((c) => c.id === lastChannel.get()));
-    if (last) play(last); else setMenu('channels');
+    if (last) play(last); else batch(() => { setCategory(round()); setMenu('channels'); });
   } catch (e) {
     const p = explain(e);
     log('start: ' + (e as Error).message);
@@ -228,7 +270,7 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   // Once a channel plays, the ones that may come next are looked up.
   const likely = () => {
     if (!current() || channels().length < 2 || !picture()) return;
-    [beside(1), beside(-1), beside(2), previous()].forEach((c) => { if (c) prepare(c); });
+    [ahead(1), ahead(-1), ahead(2), previous()].forEach((c) => { if (c) prepare(c); });
   };
   let soon = 0;
   createRoot(() => createEffect(on([current, picture], () => { clearTimeout(soon); if (picture()) soon = window.setTimeout(likely, 300); })));
@@ -237,34 +279,30 @@ export async function begin(video: HTMLVideoElement): Promise<void> {
   await enter();
 }
 
-/** The shown channel that many places on. */
-function beside(by: number): Channel | undefined {
-  const list = channels(), id = shownFor(current() || undefined)?.id;
-  let at = list.findIndex((c) => c.id === id);
-  if (at < 0 && current()) {
-    // A hidden one: from where it would be.
-    const place = everyone.findIndex((c) => c.id === current()!.id), after = everyone.slice(place + 1).find((c) => list.some((x) => x.id === c.id));
-    at = after ? list.findIndex((c) => c.id === after.id) : 0;
-    if (by > 0) by--;
-  }
-  return list[(at + by + list.length) % list.length];
+/** The channel that many places on in the category. */
+function ahead(by: number): Channel | undefined {
+  const list = channelsOf(round()), from = current();
+  return beside(list, from ? placeIn(list, from) : 0, by, from ? from.number : 0, round() === FAVOURITES);
 }
 function step(by: number): void {
-  const next = beside(by);
-  if (next) play(next);
+  const next = ahead(by);
+  if (next && next.id !== current()?.id) play(next); else setBanner(true); // the only one
 }
 
-export function playPrevious(): void { const channel = previous(); if (channel) play(channel); }
+export function playPrevious(): void { const channel = previous(); if (channel) tune(channel); }
 
 let typing = 0;
+/** Among the favourites their own numbers come first: the one that is typed now. */
+export const typedOwn = (): Channel | undefined => (round() === FAVOURITES ? favourites()[Number(typed()) - 1] : undefined);
 function digit(d: string): void {
   const number = (typedDigits() + d).slice(-4);
   setTyped(number);
   clearTimeout(typing);
   typing = window.setTimeout(() => {
-    const channel = number === '0' ? previous() : channels().find((c) => c.number === Number(number)) || playable(everyone.find((c) => c.number === Number(number)));
+    const own = typedOwn(), n = Number(number);
+    const channel = number === '0' ? previous() : own || channels().find((c) => c.number === n) || playable(everyone.find((c) => c.number === n));
     setTyped('');
-    if (channel) { setMenu(null); play(channel); }
+    if (channel) { setMenu(null); tune(channel); }
   }, 1500);
 }
 
@@ -273,7 +311,7 @@ export function closeMenu(): void {
   else if (current()) setMenu(null);
   else leave();
 }
-export function openMenu(): void { refreshChannels(); void loadOnAir(); loadPositions(); batch(() => { closeControls(); setMenu('channels'); }); }
+export function openMenu(): void { refreshChannels(); void loadOnAir(); loadPositions(); batch(() => { closeControls(); setCategory(round()); setMenu('channels'); }); }
 export function closeControls(): void { batch(() => { setPicker(null); setControls(null); }); }
 
 // Two minutes after the last key the TV puts its screen saver over everything but a picture that fills the screen.

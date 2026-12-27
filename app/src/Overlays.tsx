@@ -2,16 +2,16 @@
 import { Show } from 'solid-js';
 import { adNow, skipAd } from './ads';
 import { t } from './i18n';
-import { Bar } from './Channels';
+import { Bar, NumberOf, Star } from './Channels';
 import { following, hour } from './onair';
-import { banner, controls, menu, message, pinAsked, typed } from './state';
+import { banner, controls, menu, message, numberOf, pinAsked, typed, typedOwn } from './state';
 import { current, locked, paused, picture, problem, replaying, showing, sleepSoon, spot } from './watch';
 
 export function ChannelLine() {
   const now = showing, next = () => (replaying() ? undefined : following(current()!.id, spot()?.at));
   return <Show when={current()}>{(c) => <>
     <div class="line">
-      <span class="number">{c().number}</span>
+      <NumberOf {...numberOf(c())} />
       <img src={c().logo} alt="" />
       <span class="name">{c().name}</span>
       <span class="picture">{picture() ?? (problem() ? '' : t('starting'))}</span>
@@ -68,5 +68,5 @@ export function SleepSoon() {
 }
 
 export function Typed() {
-  return <Show when={typed()}><div class="typed">{typed()}</div></Show>;
+  return <Show when={typed()}><div class="typed"><Show when={typedOwn()}><Star /></Show>{typed()}</div></Show>;
 }

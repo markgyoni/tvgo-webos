@@ -24,6 +24,8 @@ export const [bannerTime, setBannerTime] = remembered<'3' | '5' | '10'>('bannerT
 export const [language, setLanguage] = remembered<Language>('language', ['hu', 'en'], languageOf(typeof navigator === 'undefined' ? '' : navigator.language));
 /** Whether channels that are there in HD too are shown twice. */
 export const [pairs, setPairs] = remembered<'hd' | 'both'>('pairs', ['hd', 'both'], 'hd');
+/** The category that the channel buttons go round in when the app starts. */
+export const [startIn, setStartIn] = remembered<'all' | 'favourites'>('startIn', ['all', 'favourites'], 'all');
 export type SubtitleSize = 'small' | 'normal' | 'large';
 export const [subtitleSize, setSubtitleSize] = remembered<SubtitleSize>('subtitleSize', ['small', 'normal', 'large'], 'normal');
 /** What to do with advertising in what is watched afterwards. */

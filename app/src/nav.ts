@@ -100,6 +100,10 @@ export function useLayer(root: () => HTMLElement, back: () => void, keys: (key: 
   });
 }
 
+let pinned = false;
+/** Keeps the focus where it is, whatever the pointer passes over. */
+export function pin(on: boolean): void { pinned = on; }
+
 /** Listens to the remote. `first` sees every use and can keep it to itself; `other` gets the keys that no open layer uses. */
 export function startNav(first: () => boolean, other: (key: Key, layered: boolean) => void): void {
   document.addEventListener('keydown', (e) => {
@@ -121,7 +125,7 @@ export function startNav(first: () => boolean, other: (key: Key, layered: boolea
     // A list scrolling under a still pointer also sends this event; it must not steal the focus.
     if (e.clientX === x && e.clientY === y) return;
     x = e.clientX; y = e.clientY;
-    if (first()) return;
+    if (first() || pinned) return;
     // Passing over something must not take the TV's keyboard away from someone who is typing; a click does.
     const at = document.activeElement;
     if (at instanceof HTMLInputElement && !at.readOnly) return;

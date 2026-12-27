@@ -1,5 +1,5 @@
 // Opens the built app in the Chromium of every webOS version, against the stand-in for Telekom, and uses it with the remote's keys.
-//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|extras|own|recovery|login]
+//   node scripts/browsers.js [chromium version…] [--only=watching|pointer|dragging|extras|own|recovery|login]
 //   node scripts/browsers.js --simulator             in LG's webOS 26 Simulator instead (see SIMULATOR)
 // Screenshots go to dist/shots/.
 import { spawn, spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { BROWSERS, browser } from './browser-versions.js';
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), shots = join(root, 'dist', 'shots');
-const KEY = { ok: 13, back: 461, left: 37, up: 38, right: 39, down: 40, channelUp: 33 };
+const KEY = { ok: 13, back: 461, left: 37, up: 38, right: 39, down: 40, channelUp: 33, channelDown: 34 };
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 mkdirSync(shots, { recursive: true });
 
@@ -97,6 +97,13 @@ async function attach(b, page, begin, end) {
       await mouse('mousePressed', on);
       await mouse('mouseReleased', on);
     },
+    /** Holds the button down from one place to another; `drop` lets it go. */
+    async drag(from, to) {
+      const mouse = (type, [x, y], more) => send('Input.dispatchMouseEvent', { type, x, y, ...more }), on = { button: 'left', buttons: 1, clickCount: 1 };
+      await mouse('mouseMoved', from, {}); await mouse('mousePressed', from, on);
+      for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', [0, 1].map((k) => from[k] + (to[k] - from[k]) * i / 8), on); await wait(30); }
+      return { drop: () => mouse('mouseReleased', to, { button: 'left', clickCount: 1 }) };
+    },
     hover: (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }),
     wheel: (x, y, deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }),
     type: (text) => send('Input.insertText', { text }),
@@ -127,18 +134,21 @@ async function watch(b) {
     await p.key('right'); await p.until('the favourite button', `/^(Kedvenc|Nem kedvenc)$/.test(document.activeElement.textContent)`);
     // Another browser may have been faster: they share one account.
     if (await p.run(`document.activeElement.textContent === 'Kedvenc'`)) await p.key('ok'); await p.until('the star', `!!document.querySelector('.row[data-id="3"] .star') && document.activeElement.textContent === 'Nem kedvenc'`);
+    await p.key('left'); await p.until('the row again', focus('.row')); await p.key('left'); await p.until('the categories', focus('.categories'));
+    await p.key('down'); await p.key('ok');
+    await p.until('only favourites', `document.querySelector('.rows').offsetHeight < 59 * 112 && !!document.querySelector('.row[data-id="3"]') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .number.own .star').length && document.querySelectorAll('.row').length === document.querySelectorAll('.row .star').length`);
+    // The viewer's own numbers: channels 2 and 42 were there first, so 3 is the third one by chance too.
+    const third = `document.activeElement.dataset.id === '3' && `;
+    await p.key('right'); await p.until('the channel used last', third + row(3));
     // Moving, given up half-way: the browsers share one account, and the order is the others' too.
-    await p.key('down'); await p.key('ok');
-    await p.until('the row to move', `!!document.querySelector('.row.moved') && ` + row(3));
+    await p.run(`[...document.querySelectorAll('.actions button')].find((x) => x.textContent === 'Áthelyezés').click()`);
+    await p.until('the row to move', `!!document.querySelector('.row.moved') && ` + third + row(3));
     await p.key('up'); await p.key('up'); await p.key('up');
-    await p.until('it to be the first', `document.activeElement.style.top === '0px' && ` + row(3));
+    await p.until('it to be the first', `document.activeElement.getBoundingClientRect().top < 60 && ` + third + row(1));
     await p.shot('moving');
+    await p.key('2'); await p.until('it to be the second', third + row(2));
     await p.key('back');
-    await p.until('the old order', `document.activeElement.style.top === '224px' && !document.querySelector('.moved') && ` + row(3));
-    await p.key('left'); await p.until('the categories', focus('.categories'));
-    await p.key('down'); await p.key('ok');
-    await p.until('only favourites', `document.querySelector('.rows').offsetHeight < 59 * 112 && !!document.querySelector('.row[data-id="3"]') && document.querySelectorAll('.row').length === document.querySelectorAll('.row .star').length`);
-    await p.key('right'); await p.until('the channel used last', row(3));
+    await p.until('the old order', `document.activeElement.style.top === '224px' && !document.querySelector('.moved') && ` + third + row(3));
     await p.shot('favourites');
     await p.key('ok');
     await p.until('the menu to close', `!document.querySelector('.menu')`);
@@ -148,15 +158,15 @@ async function watch(b) {
       await p.until('the banner with the picture size', `/\\d+×\\d+/.test($text('.banner'))`);
       await p.shot('playing');
       await p.key('channelUp');
-      await p.until('the next channel', `$text('.banner .number') === '4'`);
+      await p.until('the first favourite after the last', `$text('.banner .number.own') === '1' && $text('.banner .name') === 'Hírek'`);
     }
     await p.key('4'); await p.key('2');
     await p.until('the typed number', `$text('.typed') === '42'`);
     if (b.simulator) await p.until('the number to go', `!$text('.typed')`);
-    else await p.until('channel 42', `$text('.banner .number') === '42'`);
+    else await p.until('channel 42, a favourite', `$text('.banner .number.own') === '2'`);
     if (!b.simulator) {
       await p.key('0');
-      await p.until('the previous channel', `$text('.banner .number') === '4'`);
+      await p.until('the previous channel', `$text('.banner .number') === '1'`);
       await p.until('its picture', `/×/.test($text('.banner .picture'))`);
       await p.key('ok'); await p.until('the buttons', `document.activeElement.textContent === 'Szünet'`);
       for (let i = 0; i < 4; i++) await p.key('right');
@@ -175,13 +185,16 @@ async function watch(b) {
       await p.until('the time left', body('15 perc'));
       await p.shot('controls');
       await p.key('back'); await p.until('the buttons to go', `!document.querySelector('.controls')`);
-      await p.key('0'); await p.until('channel 42 again', `$text('.banner .number') === '42'`);
+      await p.key('0'); await p.until('channel 42 again', `$text('.banner .number') === '2'`);
     }
     await p.key('up');
-    await p.until('the list at the current channel', row(42));
+    await p.until('the list at the current channel', row(b.simulator ? 3 : 2));
     await p.key('left'); await p.key('up'); await p.key('ok');
     await p.until('all channels', listed(59));
-    await p.key('back'); await p.until('the picture', `!document.querySelector('.menu')`);
+    // Chosen here: from now on the buttons and numbers go by all of them.
+    await p.key('right'); await p.key('ok'); await p.until('the picture', `!document.querySelector('.menu')`);
+    await p.key('4'); await p.key('2'); await p.until('the typed number', `$text('.typed') === '42'`); await p.until('the number to go', `!$text('.typed')`);
+    if (!b.simulator) await p.until('channel 42 by its own number', `$text('.banner .number') === '42' && !document.querySelector('.banner .own')`);
     await p.key('up'); await p.until('the current channel', row(42));
     await p.until('the focused row to be in view', `(() => { const r = document.activeElement.getBoundingClientRect(); return r.top > innerHeight * .28 && r.bottom < innerHeight * .72; })()`);
     await p.key('left'); await p.key('left'); await p.until('the rail', focus('.rail'));
@@ -340,7 +353,7 @@ async function own(b) {
     await p.until('59 channels', listed(59));
     await p.key('down'); await p.until('the second channel', row(2));
     await p.key('right'); await p.until('the favourite button', `/avourite/.test(document.activeElement.textContent)`);
-    await p.until('all four buttons', `document.querySelectorAll('.actions button').length === 4`);
+    await p.until('all three buttons', `document.querySelectorAll('.actions button').length === 3`);
     await p.key('right'); await p.until('the series', `document.activeElement.textContent === 'Follow series'`);
     await p.key('ok'); await p.until('it to be followed', `document.activeElement.textContent === 'Stop following' && JSON.parse(localStorage.getItem('series')).length === 1`);
     await p.shot('channel-buttons');
@@ -356,6 +369,29 @@ async function own(b) {
     await press('.categories button', 'Hidden'); await p.until('only the hidden one', listed(1));
     await p.shot('hidden');
     await press('.actions button', 'Show again'); await p.until('all channels', `${listed(59)} && !${body('Hidden')} && ${focus('.row')}`);
+    // Round and round in a category: every third channel up to 54.
+    const number = (n) => `$text('.banner .number') === '${n}'`;
+    await press('.categories button', 'Hírek'); await p.until('the category', `!!document.querySelector('.row[data-id="6"]') && !document.querySelector('.row[data-id="4"]')`);
+    await p.run(`document.querySelector('.row[data-id="3"]').click()`); await p.until('the picture', `!document.querySelector('.menu')`);
+    await p.key('channelDown'); await p.until('its last channel', number(54));
+    await p.key('channelUp'); await p.until('its first channel', number(3));
+    await p.key('channelUp'); await p.until('its second channel', number(6));
+    await p.key('9'); await p.until('one in it by number', number(9));
+    await p.key('channelUp'); await p.until('the category still', number(12));
+    await p.key('4'); await p.until('one outside it', number(4));
+    await p.key('channelUp'); await p.until('all channels from there', number(5));
+    await p.key('up'); await p.until('the list of all', `${listed(59)} && $text('.categories .on') === 'All'`);
+    // Starting among the favourites, with a channel that is not one of them.
+    await press('.rail button', 'Settings'); await press('.categories button', 'Channels'); await p.until('the starting category', body('Starting category'));
+    await p.shot('settings-channels');
+    await press('.settings button', 'Favourites'); await p.until('it to be kept', `localStorage.getItem('startIn') === 'favourites'`);
+    await p.run(`location.reload()`); await p.until('the last channel', `!!document.body && ${number(5)} && ${at} > 0.3`);
+    await p.key('channelUp'); await p.until('the first favourite', `$text('.banner .number.own') === '1' && $text('.banner .name') === 'Hírek'`);
+    await p.key('2'); await p.until('the star while typing', `!!document.querySelector('.typed .star')`); await p.shot('own-number');
+    await p.until('the second favourite', `$text('.banner .number.own') === '2'`);
+    await p.key('5'); await p.key('3'); await p.until('a channel that is not a favourite', `${number(53)} && !document.querySelector('.banner .own')`);
+    await p.key('channelUp'); await p.until('all channels again', number(54));
+    await p.key('up'); await p.until('the menu', `!!document.querySelector('.rail')`);
     // The series.
     await press('.rail button', 'Series'); await p.until('its episodes', `document.querySelectorAll('.list .row').length > 5 && $text('.about .plot').includes('miről szól')`);
     await p.key('right'); await p.until('one in focus', focus('.categories, .row'));
@@ -453,6 +489,36 @@ async function pointer(b) {
   } catch (e) { await p.shot('FAILED-pointer').catch(() => undefined); throw e; } finally { await p.close(); }
 }
 
+/** Three favourites, put in another order by dragging, and by a click on the handle and another at the new place. */
+async function dragging(b) {
+  const p = await open(b, 'en');
+  try {
+    await p.until('59 channels', listed(59));
+    const order = `JSON.stringify([...document.querySelectorAll('.row')].sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.dataset.id + ':' + x.querySelector('.number').textContent))`;
+    const is = (...ids) => `!document.querySelector('.moving') && ${order} === '${JSON.stringify(ids.map((id, i) => `${id}:${i + 1}`))}'`;
+    const at = (id, along = .4) => p.run(`(() => { const r = document.querySelector('.row[data-id="${id}"]').getBoundingClientRect(); return [r.left + r.width * ${along}, r.top + r.height / 2]; })()`);
+    await p.click('.row[data-id="5"] .name'); await p.until('the picture', `!document.querySelector('.menu')`);
+    await p.click('video'); await p.click('.buttons button', 'Channels'); await p.until('the list', `!!document.querySelector('.row[data-id="5"]:focus')`);
+    await p.click('.actions button', 'avourite'); await p.until('the star', `!!document.querySelector('.row[data-id="5"] .star')`);
+    await p.click('.categories button', 'Favourites'); await p.until('three favourites', is(2, 42, 5));
+    let held = await p.drag(await at(5), await at(2));
+    await p.until('it to hover', `!!document.querySelector('.row.up.held[data-id="5"]') && getComputedStyle(document.querySelector('.row.up')).transform !== 'none' && $text('.row.up .number') === '1' && $text('.row[data-id="2"] .number') === '2'`);
+    await wait(250); await p.shot('dragging'); await held.drop();
+    await p.until('it to be the first', is(5, 2, 42)); await p.until('the menu to stay', `!!document.querySelector('.menu')`);
+    await p.click('.row[data-id="5"] .handle'); await p.until('it to be carried', `!!document.querySelector('.row.up[data-id="5"]')`);
+    const last = await at(42); await p.hover(last[0], last[1] - 20); await p.hover(last[0], last[1] + 10); await p.until('it to be under the pointer', `$text('.row.up .number') === '3'`);
+    await wait(250); await p.click('.row.up'); await p.until('it to be the last', is(2, 42, 5));
+    // Back gives it up, also half-way.
+    held = await p.drag(await at(42), await at(2)); await p.until('it to hover again', `$text('.row.up .number') === '1'`);
+    await p.key('back'); await p.until('the old order', is(2, 42, 5)); await held.drop();
+    // An unsteady hand still opens the channel.
+    const from = await at(2); held = await p.drag(from, [from[0], from[1] + 40]); await held.drop();
+    await p.until('the channel', `!document.querySelector('.menu') && $text('.banner .number.own') === '1'`);
+    await p.click('video'); await p.click('.buttons button', 'Channels'); await p.until('the favourites', `!!document.querySelector('.row')`);
+    if (p.errors.length) throw new Error('errors: ' + p.errors.join('\n'));
+  } catch (e) { await p.shot('FAILED-dragging').catch(() => undefined); throw e; } finally { await p.close(); }
+}
+
 /** Telekom goes away while a channel starts, and comes back. */
 async function recover(b, tell, gathered, last) {
   const p = await open(b, 'en');
@@ -512,9 +578,10 @@ const only = process.argv.slice(2).map(Number).filter(Boolean);
 const chosen = process.argv.includes('--simulator') ? [{ tv: 'webOS 26 Simulator', chromium: 'simulator', simulator: true }] : BROWSERS.filter((b) => !only.length || only.includes(b.chromium));
 const part = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7), wanted = (name) => !part || part === name;
 let failed = false;
-const all = (name, job) => Promise.all(chosen.map(async (b) => {
+const one = async (b, name, job) => {
   try { await job(b); console.log(`ok      ${b.tv} (Chromium ${b.chromium}) ${name}`); } catch (e) { failed = true; console.log(`FAILED  ${b.tv} (Chromium ${b.chromium}) ${name}: ${e.stack}`); }
-}));
+};
+const all = (name, job) => Promise.all(chosen.map((b) => one(b, name, job)));
 // Together: they share one service, but each plays by itself.
 // Playing the test stream crashes LG's Simulator (1.5.0), which has no DRM for real channels either: there every channel is refused.
 const simulator = process.argv.includes('--simulator');
@@ -523,6 +590,8 @@ if (!simulator) {
   if (wanted('pointer')) await withService([], () => all('pointer', pointer));
   if (wanted('own')) await withService([], () => all('hiding, series, ads', own));
   if (wanted('extras')) await withService(['--pin'], () => all('extras', extras));
+  // One at a time: each changes the account's favourites.
+  if (wanted('dragging')) for (const b of chosen) await withService([], () => one(b, 'dragging', dragging));
   // All browsers share the service, so they wait for each other before it goes away and before it comes back.
   if (wanted('recovery')) await withService([], (tell) => {
     let waiting = [], left = chosen.length;

@@ -6,7 +6,7 @@ import { t, type Text } from './i18n';
 import { loadPin } from './lock';
 import { Logo } from './Logo';
 import type { Key } from './nav';
-import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setSubtitleSize, setTheme, subtitleSize, theme } from './settings';
+import { accent, ads, bannerTime, custom, hasPin, language, lockAge, lockUnrated, pairs, setAccent, setAds, setBannerTime, setCustom, setLanguage, setLockAge, setLockUnrated, setPairs, setStartIn, setSubtitleSize, setTheme, startIn, subtitleSize, theme } from './settings';
 import { askPin, logout, setChecking, setMessage, setQuestion, status } from './state';
 
 const PARTS = ['look', 'watching', 'channels', 'lock', 'account', 'about'] as const;
@@ -33,13 +33,14 @@ export function Settings() {
           <Choice title="bannerTime" value={bannerTime()} options={[['3', () => '3 ' + t('seconds')], ['5', () => '5 ' + t('seconds')], ['10', () => '10 ' + t('seconds')]]} choose={setBannerTime} />
         </Match>
         <Match when={part() === 'channels'}>
+          <Choice title="startIn" value={startIn()} options={[['all', () => t('all')], ['favourites', () => t('favourites')]]} choose={setStartIn} />
           <Choice title="pairs" value={pairs()} options={[['hd', () => t('onlyHd')], ['both', () => t('both')]]} choose={setPairs} />
           <p class="hint">{t('hiddenHint')}</p>
         </Match>
         <Match when={part() === 'lock'}><Lock /></Match>
         <Match when={part() === 'account'}><Account /></Match>
         <Match when={part() === 'about'}>
-          <div class="brand"><Logo /><div><p class="name">{t('appName')} {t('appPart')}</p><p>{t('version')} {status()?.version}</p></div></div>
+          <div class="brand"><Logo /><div><p class="name">{t('appName')}</p><p>{t('version')} {status()?.version}</p></div></div>
           <p class="hint">{t('unofficial')}</p>
           <div class="choices"><button data-nav onClick={() => setChecking(true)}>{t('check')}</button></div>
         </Match>

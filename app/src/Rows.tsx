@@ -7,6 +7,10 @@ export interface Rows { show(index: number): void }
 
 export function RowList<T extends object>(p: {
   items: T[]; height: number; class: string; first: number; children: (item: T, top: () => string) => JSX.Element; ref?: (rows: Rows) => void;
+  /** Where an item is seen, when that is not its place in `items`. It stays there in the page, and whoever draws it shifts it. */
+  place?: (item: T) => number;
+  /** One that is there even out of view. */
+  keep?: (item: T) => boolean;
 }) {
   let box!: HTMLDivElement;
   const [scrolled, setScrolled] = createSignal(0);
@@ -16,7 +20,7 @@ export function RowList<T extends object>(p: {
   onCleanup(() => clearTimeout(later));
   const most = () => Math.ceil(SCREEN / p.height) + 1 + 2 * beside();
   const from = createMemo(() => Math.max(0, Math.min(Math.floor(scrolled() / p.height) - beside(), p.items.length - most())));
-  const shown = createMemo(() => p.items.slice(from(), from() + most()));
+  const shown = createMemo(() => (p.place ? p.items.filter((x) => { const at = p.place!(x); return (at >= from() && at < from() + most()) || p.keep?.(x); }) : p.items.slice(from(), from() + most())));
   const show = (index: number) => {
     const top = Math.max(0, (index + .5) * p.height - (box.clientHeight || SCREEN) / 2);
     setScrolled(top); // the rows are there at once, before the browser tells of the scrolling
@@ -27,7 +31,7 @@ export function RowList<T extends object>(p: {
   p.ref?.({ show });
   return <div class={p.class} data-group data-scroll ref={box} onScroll={() => setScrolled(box.scrollTop)}>
     <div class="rows" style={{ height: `${p.items.length * p.height}px` }}>
-      <For each={shown()}>{(item, i) => p.children(item, () => `${(from() + i()) * p.height}px`)}</For>
+      <For each={shown()}>{(item, i) => p.children(item, () => `${(p.place ? p.items.indexOf(item) : from() + i()) * p.height}px`)}</For>
     </div>
   </div>;
 }

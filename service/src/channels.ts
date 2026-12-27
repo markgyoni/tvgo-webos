@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { Channel } from '../../shared/api';
+import { placeForNew } from '../../shared/order';
 import { Log } from './log';
 import { Login } from './login';
 import { DAY, EngineError } from './util';
@@ -23,6 +24,7 @@ export interface Channels {
   list(): Promise<Playable[]>;
   /** One channel, without waiting for the account's order and favourites. */
   one(id: string): Promise<Playable>;
+  /** A new one goes after the other favourites. */
   setFavourite(id: string, on: boolean): Promise<void>;
   /** Puts a channel before another one, or at the end. */
   move(id: string, before: string | null): Promise<void>;
@@ -105,6 +107,26 @@ export function createChannels(login: Login, log: Log, file: string): Channels {
     return c;
   }
 
+  /** Writes to Telekom one after the other: each order is worked out from the one before. */
+  let writing: Promise<unknown> = Promise.resolve();
+  function next(write: () => Promise<void>): Promise<void> {
+    const mine = writing.then(write);
+    writing = mine.catch(() => undefined);
+    return mine;
+  }
+  /** Puts a channel elsewhere in the account's order, unless `placeOf` gives undefined. Asked again and allowed to fail: saving an outdated order would undo changes made elsewhere. */
+  async function reorder(id: string, placeOf: (order: string[]) => string | null | undefined): Promise<void> {
+    const order = await fetchOrder(), mine = inOrder(await subscribed(), order).map((c) => c.id);
+    const before = placeOf(mine);
+    if (before === undefined) return;
+    // Channels outside the subscription keep their places.
+    const all = order.concat(mine.filter((x) => order.indexOf(x) < 0)).filter((x) => x !== id);
+    const at = before === null ? all.length : all.indexOf(before);
+    if (at < 0) throw new EngineError('unknownChannel', 'No such channel: ' + before);
+    all.splice(at, 0, id);
+    await login.call('/epg/channel/order', 'MY_CHANNELS', 'SET_CHANNEL_ORDER', {}, { channel_order: all.map(Number) });
+  }
+
   return {
     forget() {
       cache = null;
@@ -117,23 +139,23 @@ export function createChannels(login: Login, log: Log, file: string): Channels {
       return inOrder(list, order).map((c) => Object.assign({}, c, { favourite: favourites.indexOf(c.id) >= 0 }));
     },
     one: known,
-    async setFavourite(id, on) {
+    setFavourite: (id, on) => next(async () => {
       const c = await known(id);
       // Telekom takes the channel's number here, not its id.
       await login.call('/epg/channel/favourite', 'MY_CHANNELS', 'SET_FAVOURITE', {}, on ? { add_keys: [c.number] } : { delete_keys: [c.number] });
       own = null;
-    },
-    async move(id, before) {
-      await known(id);
-      // Asked again and allowed to fail: saving an outdated order would undo changes made elsewhere.
-      const order = await fetchOrder(), mine = inOrder(await subscribed(), order).map((c) => c.id);
-      // Channels outside the subscription keep their places.
-      const all = order.concat(mine.filter((x) => order.indexOf(x) < 0)).filter((x) => x !== id);
-      const at = before === null ? all.length : all.indexOf(before);
-      if (at < 0) throw new EngineError('unknownChannel', 'No such channel: ' + before);
-      all.splice(at, 0, id);
-      await login.call('/epg/channel/order', 'MY_CHANNELS', 'SET_CHANNEL_ORDER', {}, { channel_order: all.map(Number) });
+      if (!on) return;
+      // It is a favourite by now, so trouble with its place is not worth an error.
+      try {
+        const favourites = await fetchFavourites();
+        await reorder(id, (order) => placeForNew(order, favourites, id));
+      } catch (e) { log('favourite not put last: ' + (e as Error).message); }
       own = null;
-    },
+    }),
+    move: (id, before) => next(async () => {
+      await known(id);
+      await reorder(id, () => before);
+      own = null;
+    }),
   };
 }
