@@ -14,7 +14,7 @@ Watch Magyar Telekom TV GO on your LG TV, with your own subscription.
 - Settings that you can save to a file and put back
 - Hungarian and English
 
-For TVs with webOS 6 or newer (2021 and later). Real channels have only been tried on an OLED55G1 so far; newer TVs should work.
+For TVs with webOS 6 or newer (2021 and later).
 
 This is an unofficial app, not made by Magyar Telekom. It plays channels with the TV's own copy protection and records nothing.
 
