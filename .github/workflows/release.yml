@@ -30,4 +30,4 @@ jobs:
         run: |
           cd dist
           sha256sum *.ipk > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *.ipk SHA256SUMS.txt --verify-tag --title "TVGO-WebOS ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
+          gh release create "$GITHUB_REF_NAME" *.ipk SHA256SUMS.txt --verify-tag --title "TVGO-webOS ${GITHUB_REF_NAME#v}" --notes-file ../notes.md

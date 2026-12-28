@@ -4,7 +4,7 @@
   "vendor": "markgyoni",
   "type": "web",
   "main": "index.html",
-  "title": "TVGO-WebOS",
+  "title": "TVGO-webOS",
   "icon": "icon.png",
   "largeIcon": "icon-large.png",
   "splashBackground": "splash.png",

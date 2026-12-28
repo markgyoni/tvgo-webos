@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TVGO-WebOS: unofficial Magyar Telekom TV GO player for LG TVs, used with the owner's own subscription. SolidJS 1.9 and TypeScript, built with Vite; the TV-side service is plain Node.
+TVGO-webOS: unofficial Magyar Telekom TV GO player for LG TVs, used with the owner's own subscription. SolidJS 1.9 and TypeScript, built with Vite; the TV-side service is plain Node.
 
 ## Working here
 

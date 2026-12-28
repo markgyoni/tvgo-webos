@@ -1,2 +1,2 @@
-{ "id": "dev.markgyoni.tvgo.service", "description": "TVGO-WebOS background service",
-  "services": [ { "name": "dev.markgyoni.tvgo.service", "description": "TVGO-WebOS background service" } ] }
+{ "id": "dev.markgyoni.tvgo.service", "description": "TVGO-webOS background service",
+  "services": [ { "name": "dev.markgyoni.tvgo.service", "description": "TVGO-webOS background service" } ] }

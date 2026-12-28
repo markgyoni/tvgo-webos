@@ -15,7 +15,7 @@ const hu = {
   done: 'Megérkezett. A folytatáshoz nézz a TV-re.',
   wrongCode: 'Nem ez a kód látható a TV-n.',
   locked: 'Túl sok hibás kód. Zárd be a TV-n ezt a képernyőt, és nyisd meg újra.',
-  fileForeign: 'Ebben a fájlban nincsenek TVGO-WebOS-beállítások.',
+  fileForeign: 'Ebben a fájlban nincsenek TVGO-webOS-beállítások.',
   fileNewer: 'Ez a fájl az alkalmazás újabb verziójából való. Frissítsd előbb az alkalmazást a TV-n.',
   failed: 'Nem sikerült elküldeni. A TV-n nyitva van még ez a képernyő?',
 };
@@ -30,7 +30,7 @@ const en: typeof hu = {
   done: 'It has arrived. Look at the TV to go on.',
   wrongCode: 'That is not the code on the TV.',
   locked: 'Too many wrong codes. Close this screen on the TV and open it again.',
-  fileForeign: 'This file does not hold settings of TVGO-WebOS.',
+  fileForeign: 'This file does not hold settings of TVGO-webOS.',
   fileNewer: 'This file is from a newer version of the app. Update the app on the TV first.',
   failed: 'It could not be sent. Is this screen still open on the TV?',
 };

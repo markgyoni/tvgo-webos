@@ -89,7 +89,7 @@ test('gives settings to a phone and takes them back', true, async ({ logFile, st
   assert.strictEqual(got.text, mine);
   assert.ok(/^attachment; filename="tvgo-webos-settings-[\d-]+\.json"$/.test(String(got.headers['content-disposition'])));
   assert.strictEqual((await call(at + '/settings' + c, 'a holiday photo')).text, t.fileForeign);
-  assert.strictEqual((await call(at + '/settings' + c, JSON.stringify({ app: 'TVGO-WebOS', format: 99, settings: {} }))).text, t.fileNewer);
+  assert.strictEqual((await call(at + '/settings' + c, JSON.stringify({ app: 'TVGO-webOS', format: 99, settings: {} }))).text, t.fileNewer);
   assert.strictEqual((await call(at + '/settings' + c, 'x'.repeat(FILE_LIMIT + 1), { 'Content-Length': String(FILE_LIMIT + 1) })).status, 413);
   assert.strictEqual(await sent(), null);
   assert.strictEqual((await call(at + '/settings' + c, mine)).text, t.done);

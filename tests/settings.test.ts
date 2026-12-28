@@ -37,9 +37,10 @@ test('refuses a file that holds what cannot be, as a whole', async () => {
 });
 
 test('tells foreign and newer files from its own', () => {
-  for (const text of ['', '{', 'null', '[]', '{"app":"other","format":1,"settings":{}}', '{"app":"TVGO-WebOS","format":0,"settings":{}}', '{"app":"TVGO-WebOS","format":1,"settings":{"theme":5}}']) expect(readFile(text), text).toEqual({ problem: 'fileForeign' });
-  expect(readFile(JSON.stringify({ app: 'TVGO-WebOS', format: FORMAT + 1, settings: {} }))).toEqual({ problem: 'fileNewer' });
+  for (const text of ['', '{', 'null', '[]', '{"app":"other","format":1,"settings":{}}', '{"app":"TVGO-webOS","format":0,"settings":{}}', '{"app":"TVGO-webOS","format":1,"settings":{"theme":5}}']) expect(readFile(text), text).toEqual({ problem: 'fileForeign' });
+  expect(readFile(JSON.stringify({ app: 'TVGO-webOS', format: FORMAT + 1, settings: {} }))).toEqual({ problem: 'fileNewer' });
   expect(readFile('\uFEFF' + writeFile({ theme: 'dark' }))).toEqual({ settings: { theme: 'dark' } });
+  expect(readFile(writeFile({ theme: 'dark' }).replace('webOS', 'WEBOS')), 'the name in another case').toEqual({ settings: { theme: 'dark' } });
 });
 
 test('brings older settings up to date, one format at a time', () => {

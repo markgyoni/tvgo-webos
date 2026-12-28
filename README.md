@@ -1,4 +1,4 @@
-# TVGO-WebOS
+# TVGO-webOS
 
 Watch Magyar Telekom TV GO on your LG TV, with your own subscription.
 
@@ -25,7 +25,7 @@ This is an unofficial app, not made by Magyar Telekom. It plays channels with th
 1. Download the `.ipk` file from the [latest release](https://github.com/markgyoni/tvgo-webos/releases/latest).
 2. On the TV, install LG's **Developer Mode** app from the store, log in with a free [LG developer account](https://webostv.developer.lge.com), and turn on **Dev Mode Status** and **Key Server**. Skip this step on a rooted TV: that app can break the root.
 3. On your computer, open [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop), add the TV, and install the file.
-4. Open TVGO-WebOS on the TV and choose **Log in**. Telekom's own login page opens on the TV; type your login and password there.
+4. Open TVGO-webOS on the TV and choose **Log in**. Telekom's own login page opens on the TV; type your login and password there.
 
 LG's Developer Mode runs out after a while, and the TV then removes the app. Open the Developer Mode app now and then and press **Extend**, and keep a file of your settings (see below).
 
